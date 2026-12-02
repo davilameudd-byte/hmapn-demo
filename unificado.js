@@ -99,6 +99,7 @@ function indicadoresConsumo(itens) {
     ['CMM estimado',p.cmm,u+'/mês']
   ] : []);
 }
+let codigoLido = '';
 let estoqueVisivel = [], consumoVisivel = [];
 function mostrar() {
   if (!base) return;
@@ -161,6 +162,7 @@ function mostrar() {
   ]));
 }
 function navegar(nome) {
+  document.body.classList.remove('leitura-qr');
   pagina=nome;
   if (nome==='etiquetas' && base) mostrar();
   const [trilha,titulo]=telas[nome];
@@ -422,9 +424,15 @@ function montarEtiqueta(estoque) {
   const itens=estoque.filter(p=>dobrar(p.codigo+' '+p.descricao).includes(termo));
   selecionarPrimeiro($('item-etiqueta'),itens.map(p=>({codigo:String(p.codigo),nome:p.codigo+' · '+p.descricao})));
   const p=itens.find(x=>String(x.codigo)===$('item-etiqueta').value);
-  const folha=$('folha-etiqueta');
+  if(codigoLido) {
+    const encontrado=estoque.find(x=>String(x.codigo)===codigoLido);
+    if(encontrado){$('item-etiqueta').value=codigoLido;codigoLido='';montarEtiqueta(estoque);return;}
+    $('ficha-et').textContent='Código não encontrado na base: '+codigoLido;
+    return;
+  }
+  const folha=$('ficha-et');
   folha.replaceChildren();
-  $('imprimir-etiqueta').disabled=!p;
+  gerarFolha(estoque);
   if (!p) {folha.textContent='Nenhum material encontrado.';return;}
   const saida=base.movimentos.reduce((ultima,m)=>String(m.codigo)===String(p.codigo)&&m.tipo==='SAIDA'&&(!ultima||m.data>ultima.data)?m:ultima,null);
   const etiqueta=elemento('article');
@@ -438,10 +446,51 @@ function montarEtiqueta(estoque) {
   }
   const u=unidade(p.unidade);
   for(const linha of ['Saldo atual · '+numero(p.saldo)+' '+u,'CMD · '+numero(p.cmd)+' '+u+'/dia','CMM estimado · '+numero(p.cmm)+' '+u+'/30 dias','Saldo em dias · '+(p.cobertura==null?'Sem média':numero(p.cobertura)+' dias'),'Última saída · '+(saida?dataBR(saida.data.slice(0,10))+' '+saida.data.slice(11,16)+' · '+numero(saida.quantidade)+' '+unidade(saida.unidade)+' · '+saida.destino:'Sem registro'),'Período das médias · '+dataBR($('de').value)+' a '+dataBR($('ate').value)]) etiqueta.append(elemento('div',linha));
-  const qr=qrcode(0,'M');qr.addData(encodeURIComponent(String(p.codigo)));qr.make();
-  const imagem=elemento('img');imagem.src=qr.createDataURL(4,16);imagem.alt='QR do código do material';imagem.className='qr-material';etiqueta.append(imagem);
   folha.append(etiqueta);
 }
 $('busca-etiqueta').oninput=mostrar;
 $('item-etiqueta').onchange=mostrar;
 $('imprimir-etiqueta').onclick=()=>window.print();
+
+function gerarFolha(estoque) {
+  const folha=$('folha-etiqueta'), botao=$('imprimir-etiqueta');
+  const codigos=$('lote-etiquetas').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const campos=['larg-et','alt-et','col-et'].map(id=>$(id));
+  const [largura,altura,colunas]=campos.map(c=>c.valueAsNumber);
+  const catalogo=new Map(estoque.map(p=>[String(p.codigo),p]));
+  const faltantes=codigos.filter(c=>!catalogo.has(c));
+  let aviso='';
+  if(campos.some(c=>!c.value || !c.validity.valid)||largura*colunas+colunas-1>198) aviso='Ajuste as medidas para caber na folha A4.';
+  else if(faltantes.length) aviso='Códigos fora da base: '+[...new Set(faltantes)].join(', ');
+  else if(codigos.length>300) aviso='Gere até 300 etiquetas por folha de seleção.';
+  $('aviso-et').textContent=aviso;
+  botao.disabled=!!aviso||!codigos.length;
+  folha.replaceChildren();
+  if(botao.disabled)return;
+  folha.style.gridTemplateColumns='repeat('+colunas+', '+largura+'mm)';
+  const url=new URL(hospedado?document.documentElement.dataset.painelUrl:location.href);
+  url.hash='';url.search='';if(hospedado)url.searchParams.set('pagina','indicadores');
+  for(const codigo of codigos){
+    url.searchParams.set('cod',codigo);
+    const qr=qrcode(0,'M');qr.addData(url.href);qr.make();
+    const caixa=elemento('article');caixa.className='et-fisica';caixa.style.height=altura+'mm';
+    const img=elemento('img');img.src=qr.createDataURL(4,16);img.alt='QR para ficha '+codigo;
+    img.style.width=Math.min(altura-3,largura*.44)+'mm';
+    const nome=elemento('div');nome.append(elemento('strong',codigo),elemento('span',catalogo.get(codigo).descricao));
+    caixa.append(img,nome);folha.append(caixa);
+  }
+}
+$('incluir-etiqueta').onclick=()=>{const c=$('item-etiqueta').value;if(c){const lote=$('lote-etiquetas');lote.value=[lote.value.trim(),c].filter(Boolean).join('\n');mostrar();}};
+for(const id of ['lote-etiquetas','larg-et','alt-et','col-et']) $(id).oninput=mostrar;
+function abrirFicha(codigo) {
+  if(!codigo)return;
+  codigoLido=codigo;
+  $('busca-etiqueta').value=codigo;
+  navegar('etiquetas');
+  document.body.classList.add('leitura-qr');
+  $('titulo').textContent='Ficha do material';
+  if(!hospedado && !base) iniciar(criarExemplo(),'demo');
+  $('ficha-et').scrollIntoView({block:'center'});
+}
+if(hospedado) google.script.url.getLocation(loc=>abrirFicha(loc.parameter.cod));
+else abrirFicha(new URLSearchParams(location.search).get('cod'));

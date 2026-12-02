@@ -93,7 +93,13 @@
           <div class="painel"><h2>Etiqueta do material</h2>
           <label>Buscar por código ou descrição<input type="search" id="busca-etiqueta"></label>
           <label>Material<select id="item-etiqueta"></select></label>
-          <div id="folha-etiqueta"></div><button type="button" id="imprimir-etiqueta" class="primario">Imprimir etiqueta</button></div>
+          <button type="button" id="incluir-etiqueta" class="secundario">Adicionar à folha</button>
+          <label>Códigos para imprimir, um por linha. Repita o código para gerar cópias.<textarea id="lote-etiquetas" rows="4"></textarea></label>
+          <fieldset class="config-et"><legend>Formato da folha A4</legend>
+          <label>Largura (mm)<input id="larg-et" type="number" min="20" max="190" value="65"></label>
+          <label>Altura (mm)<input id="alt-et" type="number" min="16" max="270" value="30"></label>
+          <label>Colunas<input id="col-et" type="number" min="1" max="8" value="3"></label></fieldset>
+          <p id="aviso-et" role="status"></p><div id="folha-etiqueta"></div><button type="button" id="imprimir-etiqueta" class="primario">Imprimir folha</button><details open><summary>Ficha do material</summary><div id="ficha-et"></div></details></div>
         </section>
         <section id="visao-movimentar" data-visao hidden>
           <div class="dupla">

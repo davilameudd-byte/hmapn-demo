@@ -17,7 +17,7 @@ def montar():
     codigo = "\n".join((ROOT / nome).read_text(encoding="utf-8-sig") for nome in arquivos)
     codigo = re.sub(r"^import [^\n]+\n|^export ", "", codigo, flags=re.MULTILINE)
     return (pagina
-            .replace('<html lang="pt-BR">', '<html lang="pt-BR" data-hmapn-hospedado="sim">')
+            .replace('<html lang="pt-BR">', '<html lang="pt-BR" data-hmapn-hospedado="sim" data-painel-url="<?= appUrl ?>">')
             .replace('name="hmapn-mode" content="demo"', 'name="hmapn-mode" content="drive"')
             .replace('<link rel="stylesheet" href="./unificado.css?v=2">', f"<style>\n{estilo}</style>")
             .replace('<script src="./etiquetas.js?v=1"></script>', "<script>\n" + (ROOT / "etiquetas.js").read_text(encoding="utf-8") + "\n</script>")
