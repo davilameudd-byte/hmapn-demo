@@ -85,12 +85,42 @@ function indicadoresEstoque(itens) {
     ['CMM estimado',p.cmm,u+'/mês']
   ] : []);
 }
+const moeda = v => v == null ? '—' : v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const custoUnitario = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:6});
+let gruposEstoque = {}, grupoAberto;
+
+function mostrarDetalheEstoque() {
+  const termo = dobrar($('busca-detalhe-estoque').value.trim());
+  const materiais = gruposEstoque[grupoAberto].filter(p=>
+    dobrar(p.codigo+' '+p.descricao+' '+p.categoria).includes(termo));
+  $('contagem-detalhe-estoque').textContent=numero(materiais.length)+' de '+numero(gruposEstoque[grupoAberto].length)+' materiais';
+  tabela('lista-detalhe-estoque',[
+    'Código','Material','Categoria','Unidade','Saldo inicial','Saldo atual',
+    'Custo médio unitário','Valor em estoque','CMD','CMM estimado','Cobertura (dias)'
+  ],materiais.map(p=>[
+    p.codigo,p.descricao,p.categoria,unidade(p.unidade),numero(p.inicial),numero(p.saldo),
+    Number.isFinite(p.custo)?custoUnitario.format(p.custo):'—',
+    Number.isFinite(p.custo)?moeda(p.custo*p.saldo):'—',
+    numero(p.cmd),numero(p.cmm),numero(p.cobertura)
+  ]));
+}
+for (const cartao of document.querySelectorAll('[data-estoque]')) {
+  cartao.onclick=()=>{
+    grupoAberto=cartao.dataset.estoque;
+    $('titulo-detalhe-estoque').textContent=cartao.querySelector('span').textContent;
+    $('busca-detalhe-estoque').value='';
+    mostrarDetalheEstoque();
+    $('lista-detalhe-estoque').scrollTo(0,0);
+    $('detalhe-estoque').showModal();
+  };
+}
+$('busca-detalhe-estoque').oninput=mostrarDetalheEstoque;
+
 function mostrar() {
   if (!base) return;
   const de=$('de').value, ate=$('ate').value, setor=$('setor-filtro').value;
   if (!de || !ate || de > ate) return;
   const a=medir(base,{de,ate,setor});
-  const moeda = v => v == null ? '—' : v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
   const precos = new Map(a.estoque.map(p=>[p.codigo,p.custo]));
   const categorias = new Map(), custos = new Map(), semPreco = new Set();
   const precificados = a.estoque.filter(p=>Number.isFinite(p.custo));
@@ -100,19 +130,23 @@ function mostrar() {
     if(Number.isFinite(custo)) custos.set(p.setorCodigo,(custos.get(p.setorCodigo)||0)+p.total*custo);
     else semPreco.add(p.setorCodigo);
   }
-  const sobras=a.estoque.filter(p=>p.cobertura>90);
+  const grupos = {
+    'total-entradas':a.estoque,
+    'total-saidas':a.estoque.filter(p=>p.saldo>0 && p.cobertura!=null && p.cobertura<=7),
+    'total-linhas':a.estoque.filter(p=>p.cobertura>90),
+    'total-setores':a.estoque.filter(p=>p.saldo>0 && !(p.cmd>0)),
+    'total-zerados':a.estoque.filter(p=>p.saldo<=0)
+  };
+  gruposEstoque = grupos;
+  for (const [id, materiais] of Object.entries(grupos)) $(id).textContent=numero(materiais.length);
   $('total-entradas').textContent=moeda(precificados.length?Array.from(categorias.values()).reduce((a,b)=>a+b,0):null);
   $('total-entradas').nextElementSibling.textContent=precificados.length===a.estoque.length?'Saldo × custo médio':precificados.length+' de '+a.estoque.length+' materiais com custo';
-  $('total-saidas').textContent=numero(a.estoque.filter(p=>p.saldo>0&&p.cobertura!=null&&p.cobertura<=7).length);
-  $('total-linhas').textContent=numero(sobras.length);
-  $('total-setores').textContent=numero(a.estoque.filter(p=>p.saldo>0 && !(p.cmd>0)).length);
-  $('total-zerados').textContent=numero(a.zerados);
+  if ($('detalhe-estoque').open) mostrarDetalheEstoque();
   $('janela-analise').textContent=dataBR(de)+' a '+dataBR(ate);
   $('janela-estoque').textContent='Cobertura atual em dias = saldo atual ÷ consumo médio diário.';
   const rankingValor=(id,lista)=>grafo.ranking($(id),lista.sort((x,y)=>y.valor-x.valor).slice(0,10),'',null,moeda);
   rankingValor('serie',a.setores.filter(s=>custos.has(s.codigo)).map(s=>({nome:s.nome+(semPreco.has(s.codigo)?' (parcial)':''),valor:custos.get(s.codigo)})));
   rankingValor('setores',Array.from(categorias,([nome,valor])=>({nome,valor})));
-  rankingValor('solicitados',sobras.filter(p=>Number.isFinite(p.custo)).map(p=>({nome:p.descricao,valor:(p.saldo-90*p.cmd)*p.custo})));
   grafo.cobertura($('faixas'),a.estoque);
   const setores=a.setores.filter(s=>dobrar(s.nome).includes(dobrar($('busca-consumo').value)));
   const lideres=setores.filter(s=>s.pedidos===setores[0]?.pedidos);

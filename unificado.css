@@ -58,10 +58,12 @@ label { display:grid; gap:5px; font-weight:600; color:#dceaf7; font-size:14px; }
 input,select,textarea { border:1px solid #53738d; border-radius:8px; background:#0b2138; color:var(--texto); min-height:42px; padding:8px 10px; width:100%; min-width:0; }
 textarea { margin:8px 0 10px; resize:vertical; }
 .indicadores { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-bottom:14px; }
-.indicadores article { border-top:3px solid var(--azul); display:grid; gap:4px; align-content:start; }
-.indicadores article:first-child { border-top-color:var(--verde); }
-.indicadores article.alerta { border-top-color:#eb9c86; }
-.indicadores article strong { font-size:36px; letter-spacing:-.04em; line-height:1.2; font-variant-numeric:tabular-nums; }
+.indicadores button { border-top:3px solid var(--azul); display:grid; gap:4px; align-content:start; }
+.indicadores button:first-child { border-top-color:var(--verde); }
+.indicadores button.alerta { border-top-color:#eb9c86; }
+.indicadores button { color:var(--texto); text-align:left; }
+.indicadores button:hover,.indicadores button:focus-visible { border-color:var(--verde); background:#18435a; }
+.indicadores button strong { font-size:clamp(20px,2.3vw,36px); overflow-wrap:anywhere; letter-spacing:-.04em; line-height:1.2; font-variant-numeric:tabular-nums; }
 .dupla { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-bottom:14px; }
 details.painel + details.painel { margin-top:14px; }
 summary { cursor:pointer; color:#c6ebfa; font-weight:650; }
@@ -113,6 +115,12 @@ button.ranking-linha:hover { background:#557b9c35; }
 .carrinho-lista { padding:0; margin:12px 0; list-style:none; }
 .carrinho-lista li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid var(--borda); }
 dialog { width:min(530px,calc(100% - 26px)); border:1px solid var(--borda); border-radius:12px; background:var(--painel); color:var(--texto); padding:22px; }
+#detalhe-estoque { width:min(1260px,calc(100% - 26px)); }
+.cabecalho-detalhe { display:flex; gap:14px; align-items:center; justify-content:space-between; margin-bottom:12px; }
+#contagem-detalhe-estoque { margin:8px 0; }
+#lista-detalhe-estoque { max-height:60vh; overflow:auto; }
+#lista-detalhe-estoque th { position:sticky; top:0; background:#102a42; }
+#lista-detalhe-estoque td:nth-child(n+5) { white-space:nowrap; }
 dialog::backdrop { background:#0009; }
 .skip,.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .skip:focus { clip-path:none; width:auto; height:auto; padding:8px 12px; background:#173b53; color:white; z-index:3; }

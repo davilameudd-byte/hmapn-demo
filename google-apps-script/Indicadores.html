@@ -68,10 +68,12 @@ label { display:grid; gap:5px; font-weight:600; color:#dceaf7; font-size:14px; }
 input,select,textarea { border:1px solid #53738d; border-radius:8px; background:#0b2138; color:var(--texto); min-height:42px; padding:8px 10px; width:100%; min-width:0; }
 textarea { margin:8px 0 10px; resize:vertical; }
 .indicadores { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-bottom:14px; }
-.indicadores article { border-top:3px solid var(--azul); display:grid; gap:4px; align-content:start; }
-.indicadores article:first-child { border-top-color:var(--verde); }
-.indicadores article.alerta { border-top-color:#eb9c86; }
-.indicadores article strong { font-size:36px; letter-spacing:-.04em; line-height:1.2; font-variant-numeric:tabular-nums; }
+.indicadores button { border-top:3px solid var(--azul); display:grid; gap:4px; align-content:start; }
+.indicadores button:first-child { border-top-color:var(--verde); }
+.indicadores button.alerta { border-top-color:#eb9c86; }
+.indicadores button { color:var(--texto); text-align:left; }
+.indicadores button:hover,.indicadores button:focus-visible { border-color:var(--verde); background:#18435a; }
+.indicadores button strong { font-size:clamp(20px,2.3vw,36px); overflow-wrap:anywhere; letter-spacing:-.04em; line-height:1.2; font-variant-numeric:tabular-nums; }
 .dupla { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-bottom:14px; }
 details.painel + details.painel { margin-top:14px; }
 summary { cursor:pointer; color:#c6ebfa; font-weight:650; }
@@ -123,6 +125,12 @@ button.ranking-linha:hover { background:#557b9c35; }
 .carrinho-lista { padding:0; margin:12px 0; list-style:none; }
 .carrinho-lista li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid var(--borda); }
 dialog { width:min(530px,calc(100% - 26px)); border:1px solid var(--borda); border-radius:12px; background:var(--painel); color:var(--texto); padding:22px; }
+#detalhe-estoque { width:min(1260px,calc(100% - 26px)); }
+.cabecalho-detalhe { display:flex; gap:14px; align-items:center; justify-content:space-between; margin-bottom:12px; }
+#contagem-detalhe-estoque { margin:8px 0; }
+#lista-detalhe-estoque { max-height:60vh; overflow:auto; }
+#lista-detalhe-estoque th { position:sticky; top:0; background:#102a42; }
+#lista-detalhe-estoque td:nth-child(n+5) { white-space:nowrap; }
 dialog::backdrop { background:#0009; }
 .skip,.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .skip:focus { clip-path:none; width:auto; height:auto; padding:8px 12px; background:#173b53; color:white; z-index:3; }
@@ -197,20 +205,17 @@ dialog::backdrop { background:#0009; }
         </form>
         <section id="visao-gestao" data-visao>
           <div class="indicadores">
-            <article class="painel"><span>Valor em estoque</span><strong id="total-entradas">—</strong><small>Saldo × custo médio</small></article>
-            <article class="painel"><span>Materiais críticos</span><strong id="total-saidas">—</strong><small>Com saldo para até 7 dias</small></article>
-            <article class="painel"><span>Materiais com sobra</span><strong id="total-linhas">—</strong><small>Cobertura acima de 90 dias</small></article>
-            <article class="painel"><span>Sem consumo de referência</span><strong id="total-setores">—</strong><small>Com saldo e CMD zero ou ausente</small></article>
-            <article class="painel alerta"><span>Materiais sem saldo</span><strong id="total-zerados">—</strong><small>Estoque geral</small></article>
+            <button type="button" data-estoque="total-entradas" aria-haspopup="dialog" class="painel"><span>Valor em estoque</span><strong id="total-entradas">—</strong><small>Saldo × custo médio</small></button>
+            <button type="button" data-estoque="total-saidas" aria-haspopup="dialog" class="painel"><span>Materiais críticos</span><strong id="total-saidas">—</strong><small>Com saldo para até 7 dias</small></button>
+            <button type="button" data-estoque="total-linhas" aria-haspopup="dialog" class="painel"><span>Materiais com sobra</span><strong id="total-linhas">—</strong><small>Cobertura acima de 90 dias</small></button>
+            <button type="button" data-estoque="total-setores" aria-haspopup="dialog" class="painel"><span>Sem consumo de referência</span><strong id="total-setores">—</strong><small>Com saldo e CMD zero ou ausente</small></button>
+            <button type="button" data-estoque="total-zerados" aria-haspopup="dialog" class="painel alerta"><span>Materiais sem saldo</span><strong id="total-zerados">—</strong><small>Estoque geral</small></button>
           </div>
           <div class="dupla">
             <section class="painel"><h2>Custo de saída por setor</h2><p>Quantidade distribuída × custo médio de referência.</p><div id="serie"></div></section>
             <section class="painel"><h2>Valor em estoque por categoria</h2><p>Categorias com maior valor armazenado.</p><div id="setores" class="rolagem"></div></section>
           </div>
-          <div class="dupla">
-            <section class="painel"><h2>Cobertura do estoque</h2><p>Materiais por faixa de dias estimados.</p><div id="faixas"></div></section>
-            <section class="painel"><h2>Maior valor em sobra</h2><p>Valor estimado da quantidade acima de 90 dias de consumo.</p><div id="solicitados" class="rolagem"></div></section>
-          </div>
+          <section class="painel"><h2>Cobertura do estoque</h2><p>Materiais por faixa de dias estimados.</p><div id="faixas"></div></section>
 
         </section>
         <section id="visao-saidas" data-visao hidden>
@@ -268,6 +273,15 @@ dialog::backdrop { background:#0009; }
       </div>
     </main>
   </div>
+  <dialog id="detalhe-estoque" aria-labelledby="titulo-detalhe-estoque">
+    <header class="cabecalho-detalhe">
+      <h2 id="titulo-detalhe-estoque"></h2>
+      <form method="dialog"><button class="secundario">Fechar</button></form>
+    </header>
+    <label>Buscar material<input id="busca-detalhe-estoque" type="search" placeholder="Código, descrição ou categoria" autofocus></label>
+    <p id="contagem-detalhe-estoque" aria-live="polite"></p>
+    <div id="lista-detalhe-estoque" class="rolagem" tabindex="0" role="region" aria-label="Lista de materiais"></div>
+  </dialog>
   <dialog id="conexao">
     <form id="conectar-form">
       <h2>Conectar à Planilha Adão</h2>
@@ -2899,12 +2913,42 @@ function indicadoresEstoque(itens) {
     ['CMM estimado',p.cmm,u+'/mês']
   ] : []);
 }
+const moeda = v => v == null ? '—' : v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const custoUnitario = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:6});
+let gruposEstoque = {}, grupoAberto;
+
+function mostrarDetalheEstoque() {
+  const termo = dobrar($('busca-detalhe-estoque').value.trim());
+  const materiais = gruposEstoque[grupoAberto].filter(p=>
+    dobrar(p.codigo+' '+p.descricao+' '+p.categoria).includes(termo));
+  $('contagem-detalhe-estoque').textContent=numero(materiais.length)+' de '+numero(gruposEstoque[grupoAberto].length)+' materiais';
+  tabela('lista-detalhe-estoque',[
+    'Código','Material','Categoria','Unidade','Saldo inicial','Saldo atual',
+    'Custo médio unitário','Valor em estoque','CMD','CMM estimado','Cobertura (dias)'
+  ],materiais.map(p=>[
+    p.codigo,p.descricao,p.categoria,unidade(p.unidade),numero(p.inicial),numero(p.saldo),
+    Number.isFinite(p.custo)?custoUnitario.format(p.custo):'—',
+    Number.isFinite(p.custo)?moeda(p.custo*p.saldo):'—',
+    numero(p.cmd),numero(p.cmm),numero(p.cobertura)
+  ]));
+}
+for (const cartao of document.querySelectorAll('[data-estoque]')) {
+  cartao.onclick=()=>{
+    grupoAberto=cartao.dataset.estoque;
+    $('titulo-detalhe-estoque').textContent=cartao.querySelector('span').textContent;
+    $('busca-detalhe-estoque').value='';
+    mostrarDetalheEstoque();
+    $('lista-detalhe-estoque').scrollTo(0,0);
+    $('detalhe-estoque').showModal();
+  };
+}
+$('busca-detalhe-estoque').oninput=mostrarDetalheEstoque;
+
 function mostrar() {
   if (!base) return;
   const de=$('de').value, ate=$('ate').value, setor=$('setor-filtro').value;
   if (!de || !ate || de > ate) return;
   const a=medir(base,{de,ate,setor});
-  const moeda = v => v == null ? '—' : v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
   const precos = new Map(a.estoque.map(p=>[p.codigo,p.custo]));
   const categorias = new Map(), custos = new Map(), semPreco = new Set();
   const precificados = a.estoque.filter(p=>Number.isFinite(p.custo));
@@ -2914,19 +2958,23 @@ function mostrar() {
     if(Number.isFinite(custo)) custos.set(p.setorCodigo,(custos.get(p.setorCodigo)||0)+p.total*custo);
     else semPreco.add(p.setorCodigo);
   }
-  const sobras=a.estoque.filter(p=>p.cobertura>90);
+  const grupos = {
+    'total-entradas':a.estoque,
+    'total-saidas':a.estoque.filter(p=>p.saldo>0 && p.cobertura!=null && p.cobertura<=7),
+    'total-linhas':a.estoque.filter(p=>p.cobertura>90),
+    'total-setores':a.estoque.filter(p=>p.saldo>0 && !(p.cmd>0)),
+    'total-zerados':a.estoque.filter(p=>p.saldo<=0)
+  };
+  gruposEstoque = grupos;
+  for (const [id, materiais] of Object.entries(grupos)) $(id).textContent=numero(materiais.length);
   $('total-entradas').textContent=moeda(precificados.length?Array.from(categorias.values()).reduce((a,b)=>a+b,0):null);
   $('total-entradas').nextElementSibling.textContent=precificados.length===a.estoque.length?'Saldo × custo médio':precificados.length+' de '+a.estoque.length+' materiais com custo';
-  $('total-saidas').textContent=numero(a.estoque.filter(p=>p.saldo>0&&p.cobertura!=null&&p.cobertura<=7).length);
-  $('total-linhas').textContent=numero(sobras.length);
-  $('total-setores').textContent=numero(a.estoque.filter(p=>p.saldo>0 && !(p.cmd>0)).length);
-  $('total-zerados').textContent=numero(a.zerados);
+  if ($('detalhe-estoque').open) mostrarDetalheEstoque();
   $('janela-analise').textContent=dataBR(de)+' a '+dataBR(ate);
   $('janela-estoque').textContent='Cobertura atual em dias = saldo atual ÷ consumo médio diário.';
   const rankingValor=(id,lista)=>grafo.ranking($(id),lista.sort((x,y)=>y.valor-x.valor).slice(0,10),'',null,moeda);
   rankingValor('serie',a.setores.filter(s=>custos.has(s.codigo)).map(s=>({nome:s.nome+(semPreco.has(s.codigo)?' (parcial)':''),valor:custos.get(s.codigo)})));
   rankingValor('setores',Array.from(categorias,([nome,valor])=>({nome,valor})));
-  rankingValor('solicitados',sobras.filter(p=>Number.isFinite(p.custo)).map(p=>({nome:p.descricao,valor:(p.saldo-90*p.cmd)*p.custo})));
   grafo.cobertura($('faixas'),a.estoque);
   const setores=a.setores.filter(s=>dobrar(s.nome).includes(dobrar($('busca-consumo').value)));
   const lideres=setores.filter(s=>s.pedidos===setores[0]?.pedidos);

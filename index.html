@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>HMAPN | Controle logístico</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./unificado.css?v=2">
+  <link rel="stylesheet" href="./unificado.css?v=3">
 </head>
 <body>
   <a class="skip" href="#main">Ir para o conteúdo</a>
@@ -44,20 +44,17 @@
         </form>
         <section id="visao-gestao" data-visao>
           <div class="indicadores">
-            <article class="painel"><span>Valor em estoque</span><strong id="total-entradas">—</strong><small>Saldo × custo médio</small></article>
-            <article class="painel"><span>Materiais críticos</span><strong id="total-saidas">—</strong><small>Com saldo para até 7 dias</small></article>
-            <article class="painel"><span>Materiais com sobra</span><strong id="total-linhas">—</strong><small>Cobertura acima de 90 dias</small></article>
-            <article class="painel"><span>Sem consumo de referência</span><strong id="total-setores">—</strong><small>Com saldo e CMD zero ou ausente</small></article>
-            <article class="painel alerta"><span>Materiais sem saldo</span><strong id="total-zerados">—</strong><small>Estoque geral</small></article>
+            <button type="button" data-estoque="total-entradas" aria-haspopup="dialog" class="painel"><span>Valor em estoque</span><strong id="total-entradas">—</strong><small>Saldo × custo médio</small></button>
+            <button type="button" data-estoque="total-saidas" aria-haspopup="dialog" class="painel"><span>Materiais críticos</span><strong id="total-saidas">—</strong><small>Com saldo para até 7 dias</small></button>
+            <button type="button" data-estoque="total-linhas" aria-haspopup="dialog" class="painel"><span>Materiais com sobra</span><strong id="total-linhas">—</strong><small>Cobertura acima de 90 dias</small></button>
+            <button type="button" data-estoque="total-setores" aria-haspopup="dialog" class="painel"><span>Sem consumo de referência</span><strong id="total-setores">—</strong><small>Com saldo e CMD zero ou ausente</small></button>
+            <button type="button" data-estoque="total-zerados" aria-haspopup="dialog" class="painel alerta"><span>Materiais sem saldo</span><strong id="total-zerados">—</strong><small>Estoque geral</small></button>
           </div>
           <div class="dupla">
             <section class="painel"><h2>Custo de saída por setor</h2><p>Quantidade distribuída × custo médio de referência.</p><div id="serie"></div></section>
             <section class="painel"><h2>Valor em estoque por categoria</h2><p>Categorias com maior valor armazenado.</p><div id="setores" class="rolagem"></div></section>
           </div>
-          <div class="dupla">
-            <section class="painel"><h2>Cobertura do estoque</h2><p>Materiais por faixa de dias estimados.</p><div id="faixas"></div></section>
-            <section class="painel"><h2>Maior valor em sobra</h2><p>Valor estimado da quantidade acima de 90 dias de consumo.</p><div id="solicitados" class="rolagem"></div></section>
-          </div>
+          <section class="painel"><h2>Cobertura do estoque</h2><p>Materiais por faixa de dias estimados.</p><div id="faixas"></div></section>
 
         </section>
         <section id="visao-saidas" data-visao hidden>
@@ -115,6 +112,15 @@
       </div>
     </main>
   </div>
+  <dialog id="detalhe-estoque" aria-labelledby="titulo-detalhe-estoque">
+    <header class="cabecalho-detalhe">
+      <h2 id="titulo-detalhe-estoque"></h2>
+      <form method="dialog"><button class="secundario">Fechar</button></form>
+    </header>
+    <label>Buscar material<input id="busca-detalhe-estoque" type="search" placeholder="Código, descrição ou categoria" autofocus></label>
+    <p id="contagem-detalhe-estoque" aria-live="polite"></p>
+    <div id="lista-detalhe-estoque" class="rolagem" tabindex="0" role="region" aria-label="Lista de materiais"></div>
+  </dialog>
   <dialog id="conexao">
     <form id="conectar-form">
       <h2>Conectar à Planilha Adão</h2>
@@ -124,6 +130,6 @@
     </form>
   </dialog>
   <script src="./etiquetas.js?v=1"></script>
-  <script type="module" src="./unificado.js?v=2"></script>
+  <script type="module" src="./unificado.js?v=3"></script>
 </body>
 </html>
