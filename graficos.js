@@ -50,7 +50,7 @@ export function graficos(numero) {
     destino.replaceChildren(figura, legendaItens([{cor:'var(--verde)',nome:'Entradas'},{cor:'var(--azul)',nome:'Saídas'}]));
   }
 
-  function ranking(destino, dados, sufixo = '', selecionar) {
+  function ranking(destino, dados, sufixo = '', selecionar, formatar = numero) {
     if (!dados.length) return vazio(destino);
     const maximo = Math.max(1, ...dados.map(p => p.valor));
     const corpo = criar('div', 'ranking');
@@ -61,7 +61,7 @@ export function graficos(numero) {
         linha.onclick = () => selecionar(p);
       }
       const cabecalho = criar('span', 'ranking-rotulo');
-      cabecalho.append(criar('span', '', p.nome), criar('strong', '', numero(p.valor) + sufixo));
+      cabecalho.append(criar('span', '', p.nome), criar('strong', '', formatar(p.valor) + sufixo));
       const trilho = criar('span', 'ranking-trilho');
       const barra = criar('i', 'ranking-barra');
       barra.style.width = 100 * p.valor / maximo + '%';

@@ -20,11 +20,21 @@ function executarNoGitHub(acao, dados) {
 
 function baseGitHub_() {
   const { valueRanges } = Sheets.Spreadsheets.Values.batchGet(baseId_(), {
-    ranges: ['Produtos!A2:F', 'Setores!A2:B', 'Movimentos!A2:O'],
+    ranges: ['Produtos!A2:F', 'Setores!A2:B', 'Movimentos!A2:O', "'Referência de consumo'!A2:H"],
     valueRenderOption: 'UNFORMATTED_VALUE'
   });
+  const referencias = new Map((valueRanges[3].values || []).map(r => [
+    String(r[0]), { unidade: r[2], cmd: r[3], cmm: r[4], custo: r[7] }
+  ]));
   const produtos = (valueRanges[0].values || []).filter(r => r[0])
-    .map(([codigo, descricao, categoria, unidade, inicial, saldo]) => ({ codigo, descricao, categoria, unidade, inicial, saldo }));
+    .map(([codigo, descricao, categoria, unidade, inicial, saldo]) => {
+      const ref = referencias.get(String(codigo));
+      const valida = ref && ref.unidade === unidade;
+      return { codigo, descricao, categoria, unidade, inicial, saldo,
+        custo: valida && Number.isFinite(ref.custo) ? ref.custo : null,
+        cmdReferencia: valida && Number.isFinite(ref.cmd) ? ref.cmd : null,
+        cmmReferencia: valida && Number.isFinite(ref.cmm) ? ref.cmm : null };
+    });
   const setores = (valueRanges[1].values || []).filter(r => r[0]).map(([codigo, nome]) => ({ codigo, nome }));
   const movimentos = (valueRanges[2].values || []).filter(r => r[0])
     .map(([id, pedido, data, tipo, setor, destino, codigo, descricao, categoria, unidade, quantidade, , , saldo]) =>

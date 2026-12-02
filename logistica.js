@@ -1,6 +1,6 @@
 const DIA = 86400000;
 const diaMs = s => Date.parse(s + 'T00:00:00Z');
-export const formato = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+export const formato = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 6 });
 export const numero = n => n == null ? '—' : formato.format(n);
 export const dobrar = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -61,8 +61,9 @@ export function medir(base, {de, ate, setor}, dataAtual = hoje()) {
   }
   const estoque = base.produtos.map(p=>{
     const total = usoGeral.get(JSON.stringify([p.codigo,p.unidade])) || 0;
-    const cmd = dias ? total/dias : null;
-    return {...p,cmd,cmm:cmd == null ? null : cmd*30,cobertura:cmd>0 ? p.saldo/cmd : null};
+    const cmd = 'cmdReferencia' in p ? p.cmdReferencia : (dias ? total/dias : null);
+    const cmm = 'cmmReferencia' in p ? p.cmmReferencia : (cmd == null ? null : cmd*30);
+    return {...p,cmd,cmm,cobertura:cmd>0 ? p.saldo/cmd : null};
   });
   return {
     dias, primeiro, ultimo, entradas:entradas.size, saidas:saidas.size, linhas,

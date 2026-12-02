@@ -272,32 +272,29 @@ function fichaMaterial_(codigo) {
   const item = base.produtos.find(p => String(p.codigo) === codigo);
   const escapar = valor => String(valor ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const titulo = item ? item.descricao : 'Material não encontrado';
-  const fmt = n => n == null ? '—' : Number(n).toLocaleString('pt-BR', {maximumFractionDigits:2});
+  const fmt = n => n == null ? '—' : Number(n).toLocaleString('pt-BR', {maximumFractionDigits:6});
   let conteudo = '<p>Confira o código impresso na etiqueta.</p>';
   if (item) {
     const hoje = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd');
     const dia = d => Date.parse(d.slice(0,10)+'T00:00:00Z') / 86400000;
     const fim = dia(hoje);
-    let inicio = Infinity, total = 0, ultima = null;
+    let ultima = null;
     for (const m of base.movimentos) {
       const data = dia(m.data);
       if (data > fim) continue;
-      inicio = Math.min(inicio,data);
       if (String(m.codigo) !== codigo || m.tipo !== 'SAIDA') continue;
       if (!ultima || m.data > ultima.data) ultima = m;
-      if (data >= fim-29 && m.unidade === item.unidade) total += m.quantidade;
     }
-    const dias = Math.max(0,fim-Math.max(inicio,fim-29)+1);
-    const cmd = dias ? total/dias : null;
+    const cmd = item.cmdReferencia;
     const un = escapar(item.unidade);
     const bloco = (nome,valor,legenda) => '<article><span>'+nome+'</span><strong>'+fmt(valor)+'</strong><small>'+legenda+'</small></article>';
     const foto = fotoFicha_(codigo);
     const quando = ultima ? ultima.data.slice(0,10).split('-').reverse().join('/')+' às '+ultima.data.slice(11,16) : '';
     conteudo = (foto ? '<img alt="Foto do material" src="'+foto+'">' : '') +
       '<section class="grade">'+bloco('Saldo atual',item.saldo,un)+bloco('Cobertura',cmd>0?item.saldo/cmd:null,'dias de estoque')+
-      bloco('Consumo diário',cmd,'CMD · '+un+'/dia')+bloco('Consumo mensal',cmd==null?null:cmd*30,'CMM estimado · '+un+'/30 dias')+
+      bloco('Consumo diário',cmd,'CMD · '+un+'/dia')+bloco('Consumo mensal',item.cmmReferencia,'CMM estimado · '+un+'/30 dias')+
       '</section><section class="saida"><span>Última saída</span><h2>'+(ultima?fmt(ultima.quantidade)+' '+escapar(ultima.unidade)+' · '+escapar(ultima.destino):'Sem saída registrada')+
-      '</h2><p>'+quando+'</p></section><footer>Médias calculadas sobre '+fmt(dias)+' dias observados na janela de 30 dias. Consulta às '+Utilities.formatDate(new Date(),FUSO,'HH:mm')+'.</footer>';
+      '</h2><p>'+quando+'</p></section><footer>Consumo de referência do CONSUMO.xls. CMM estimado em 30 dias. Consulta às '+Utilities.formatDate(new Date(),FUSO,'HH:mm')+'.</footer>';
   }
   const css = '*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#071b2e;color:#eff8ff;font:16px/1.45 system-ui,sans-serif}header{background:#0c2840;border-bottom:1px solid #39566a;padding:14px max(16px,calc((100vw - 620px)/2));font-weight:700;letter-spacing:.08em}header b{color:#80ead6}main{max-width:650px;margin:auto;padding:22px 16px 36px}.hero{padding:22px 18px;border-radius:16px;background:linear-gradient(105deg,#08223af5,#102e4799),url(https://davilameudd-byte.github.io/hmapn-demo/assets/fundo-hospitalar.png) center/cover}.hero span{color:#8ee5d3;font-weight:650}.hero p{color:#dce8f3}h1{font-size:clamp(24px,6vw,36px);line-height:1.15;margin:8px 0;overflow-wrap:anywhere}.grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}article,.saida{background:linear-gradient(145deg,#173c58,#102b43);border:1px solid #385a71;border-radius:13px;padding:14px;overflow-wrap:anywhere}article strong{display:block;font-size:clamp(26px,7vw,38px);line-height:1.2;color:#a6f3de}article span,.saida span{font-weight:650}small,p,footer{color:#bed2df}p,h2{margin:5px 0}h2{font-size:20px}footer{font-size:13px;margin-top:16px}img{display:block;margin:14px auto;max-width:100%;height:140px;object-fit:contain}';
   const html = '<!doctype html><html lang="pt-BR"><head><style>'+css+'</style></head><body><header><b>+</b> HMAPN</header><main><div class="hero"><span>Ficha do material</span><h1>'+escapar(titulo)+'</h1><p>'+escapar(codigo)+(item?' · '+escapar(item.categoria):'')+'</p></div>'+conteudo+'</main></body></html>';

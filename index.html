@@ -44,32 +44,27 @@
         </form>
         <section id="visao-gestao" data-visao>
           <div class="indicadores">
-            <article class="painel"><span>Pedidos de entrada</span><strong id="total-entradas">—</strong><small>Almoxarifado</small></article>
-            <article class="painel"><span>Pedidos de saída</span><strong id="total-saidas">—</strong><small>Pedidos distintos</small></article>
-            <article class="painel"><span>Linhas de saída</span><strong id="total-linhas">—</strong><small>Materiais registrados</small></article>
-            <article class="painel"><span>Setores atendidos</span><strong id="total-setores">—</strong><small>No período</small></article>
+            <article class="painel"><span>Valor em estoque</span><strong id="total-entradas">—</strong><small>Saldo × custo médio</small></article>
+            <article class="painel"><span>Materiais críticos</span><strong id="total-saidas">—</strong><small>Com saldo para até 7 dias</small></article>
+            <article class="painel"><span>Materiais com sobra</span><strong id="total-linhas">—</strong><small>Cobertura acima de 90 dias</small></article>
+            <article class="painel"><span>Sem consumo de referência</span><strong id="total-setores">—</strong><small>Com saldo e CMD zero ou ausente</small></article>
             <article class="painel alerta"><span>Materiais sem saldo</span><strong id="total-zerados">—</strong><small>Estoque geral</small></article>
           </div>
           <div class="dupla">
-            <section class="painel"><h2>Ritmo de movimentação</h2><p>Pedidos de entrada e saída por período.</p><div id="serie"></div></section>
-            <section class="painel"><h2>Demanda por setor</h2><p>Setores com mais pedidos de saída.</p><div id="setores" class="rolagem"></div></section>
+            <section class="painel"><h2>Custo de saída por setor</h2><p>Quantidade distribuída × custo médio de referência.</p><div id="serie"></div></section>
+            <section class="painel"><h2>Valor em estoque por categoria</h2><p>Categorias com maior valor armazenado.</p><div id="setores" class="rolagem"></div></section>
           </div>
           <div class="dupla">
             <section class="painel"><h2>Cobertura do estoque</h2><p>Materiais por faixa de dias estimados.</p><div id="faixas"></div></section>
-            <section class="painel"><h2>Materiais mais solicitados</h2><p>Ranking por pedidos de saída no período.</p><div id="solicitados" class="rolagem"></div></section>
+            <section class="painel"><h2>Maior valor em sobra</h2><p>Valor estimado da quantidade acima de 90 dias de consumo.</p><div id="solicitados" class="rolagem"></div></section>
           </div>
-          <details class="painel"><summary>Últimas movimentações</summary><div id="movimentos" class="rolagem"></div></details>
+
         </section>
         <section id="visao-saidas" data-visao hidden>
-          <div class="painel"><h2>Consumo por setor</h2><p id="janela-analise"></p><p>Consumo calculado pelas saídas do almoxarifado. CMD é a média diária. CMM é a projeção do CMD para 30 dias.</p>
-            <label class="busca">Buscar material<input id="busca-consumo" type="search" placeholder="Código, descrição ou setor"></label>
-            <div id="ranking-consumo" class="rolagem"></div>
-            <div class="controles-material">
-              <label>Material<select id="material-consumo"></select></label>
-              <label>Setor do material<select id="material-setor"></select></label>
-            </div>
-            <div id="metricas-consumo" class="metricas-material"></div>
-            <details><summary>Detalhar consumo por material e setor</summary><div id="consumo" class="rolagem"></div></details>
+          <div class="painel"><h2>Consumo por setor</h2><p id="janela-analise"></p><p>Setores classificados pelo número de saídas no período. Os volumes ficam separados por unidade.</p>
+            <label>Buscar setor<input id="busca-consumo" type="search"></label>
+            <h3 id="lider-setor"></h3><div id="ranking-consumo"></div>
+            <div id="consumo" class="rolagem"></div>
           </div>
         </section>
         <section id="visao-estoque" data-visao hidden>
@@ -98,8 +93,8 @@
           <fieldset class="config-et"><legend>Formato da folha A4</legend>
           <label>Largura (mm)<input id="larg-et" type="number" min="20" max="190" value="65"></label>
           <label>Altura (mm)<input id="alt-et" type="number" min="16" max="270" value="30"></label>
-          <label>Colunas<input id="col-et" type="number" min="1" max="8" value="3"></label></fieldset>
-          <p id="aviso-et" role="status"></p><div id="folha-etiqueta"></div><button type="button" id="imprimir-etiqueta" class="primario">Imprimir folha</button><details open><summary>Ficha do material</summary><div id="ficha-et"></div></details></div>
+          <label>Traço de corte<select id="traco-et"><option value="dashed">Tracejado</option><option value="solid">Contínuo</option><option value="dotted">Pontilhado</option><option value="none">Sem linha</option></select></label><label>Espessura (mm)<input id="linha-et" type="number" min="0.1" max="1" step="0.1" value="0.2"></label></fieldset>
+          <p id="aviso-et" role="status"></p><div id="folha-etiqueta"></div><button type="button" id="imprimir-etiqueta" class="primario">Imprimir folha</button><details open id="apenas-qr" hidden><summary>Ficha do material</summary><div id="ficha-et"></div></details></div>
         </section>
         <section id="visao-movimentar" data-visao hidden>
           <div class="dupla">

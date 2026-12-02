@@ -14,6 +14,7 @@ const gravar = (h,v) => { try { sessionStorage.setItem(h,v); } catch (_) {} };
 let base, fonte, rubrica, consulta, geracao = 0, pagina = 'gestao', tipo = 'SAIDA';
 let enviando = false, pendente = null;
 let dias = 30;
+let codigoLido = '', estoqueVisivel = [];
 const carrinho = new Map();
 const unidade = u => u === 'SEM_UNIDADE' ? 'Sem unidade' : u;
 const relogio = new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',timeStyle:'medium'});
@@ -84,62 +85,43 @@ function indicadoresEstoque(itens) {
     ['CMM estimado',p.cmm,u+'/mês']
   ] : []);
 }
-function indicadoresConsumo(itens) {
-  const codigo = $('material-consumo').value;
-  const doMaterial = itens.filter(x=>String(x.codigo)===codigo);
-  selecionarPrimeiro($('material-setor'),[...new Map(doMaterial.map(x=>[
-    x.setorCodigo + '|' + x.unidade,{codigo:x.setorCodigo + '|' + x.unidade,nome:x.setor+' · '+unidade(x.unidade)}
-  ])).values()]);
-  const p = doMaterial.find(x=>x.setorCodigo+'|'+x.unidade===$('material-setor').value);
-  const u = p && unidade(p.unidade);
-  grafo.metricas($('metricas-consumo'),p ? [
-    ['Saída no período',p.total,u],
-    ['Pedidos',p.pedidos,''],
-    ['CMD do setor',p.cmd,u+'/dia'],
-    ['CMM estimado',p.cmm,u+'/mês']
-  ] : []);
-}
-let codigoLido = '';
-let estoqueVisivel = [], consumoVisivel = [];
 function mostrar() {
   if (!base) return;
   const de=$('de').value, ate=$('ate').value, setor=$('setor-filtro').value;
   if (!de || !ate || de > ate) return;
   const a=medir(base,{de,ate,setor});
-  $('total-entradas').textContent=setor?'—':numero(a.entradas);
-  $('total-saidas').textContent=numero(a.saidas);
-  $('total-linhas').textContent=numero(a.linhas);
-  $('total-setores').textContent=numero(a.setores.length);
+  const moeda = v => v == null ? '—' : v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const precos = new Map(a.estoque.map(p=>[p.codigo,p.custo]));
+  const categorias = new Map(), custos = new Map(), semPreco = new Set();
+  const precificados = a.estoque.filter(p=>Number.isFinite(p.custo));
+  for(const p of precificados) categorias.set(p.categoria,(categorias.get(p.categoria)||0)+p.custo*p.saldo);
+  for(const p of a.consumo) {
+    const custo=precos.get(p.codigo);
+    if(Number.isFinite(custo)) custos.set(p.setorCodigo,(custos.get(p.setorCodigo)||0)+p.total*custo);
+    else semPreco.add(p.setorCodigo);
+  }
+  const sobras=a.estoque.filter(p=>p.cobertura>90);
+  $('total-entradas').textContent=moeda(precificados.length?Array.from(categorias.values()).reduce((a,b)=>a+b,0):null);
+  $('total-entradas').nextElementSibling.textContent=precificados.length===a.estoque.length?'Saldo × custo médio':precificados.length+' de '+a.estoque.length+' materiais com custo';
+  $('total-saidas').textContent=numero(a.estoque.filter(p=>p.saldo>0&&p.cobertura!=null&&p.cobertura<=7).length);
+  $('total-linhas').textContent=numero(sobras.length);
+  $('total-setores').textContent=numero(a.estoque.filter(p=>p.saldo>0 && !(p.cmd>0)).length);
   $('total-zerados').textContent=numero(a.zerados);
-  const observacao=a.dias
-    ? numero(a.dias)+' dias corridos observados, de '+dataBR(a.primeiro)+' a '+dataBR(a.ultimo)+'.'
-    : 'Sem histórico no período selecionado para calcular as médias.';
-  $('janela-analise').textContent=observacao;
-  $('janela-estoque').textContent='Consumo geral do almoxarifado. '+observacao;
-  grafo.tendencia($('serie'),a.serie);
+  $('janela-analise').textContent=dataBR(de)+' a '+dataBR(ate);
+  $('janela-estoque').textContent='Cobertura atual em dias = saldo atual ÷ consumo médio diário.';
+  const rankingValor=(id,lista)=>grafo.ranking($(id),lista.sort((x,y)=>y.valor-x.valor).slice(0,10),'',null,moeda);
+  rankingValor('serie',a.setores.filter(s=>custos.has(s.codigo)).map(s=>({nome:s.nome+(semPreco.has(s.codigo)?' (parcial)':''),valor:custos.get(s.codigo)})));
+  rankingValor('setores',Array.from(categorias,([nome,valor])=>({nome,valor})));
+  rankingValor('solicitados',sobras.filter(p=>Number.isFinite(p.custo)).map(p=>({nome:p.descricao,valor:(p.saldo-90*p.cmd)*p.custo})));
   grafo.cobertura($('faixas'),a.estoque);
-  const setores = a.setores.map(x=>({nome:x.nome,valor:x.pedidos,codigo:x.codigo}));
-  grafo.ranking($('setores'),setores.slice(0,8),'',x=>{
-    $('setor-filtro').value=x.codigo;
-    navegar('saidas');
-    mostrar();
-    $('busca-consumo').focus();
-  });
-  grafo.ranking($('solicitados'),a.solicitados.slice(0,8).map(x=>({nome:x.descricao,valor:x.pedidos,codigo:x.codigo})),'',x=>{
-    $('busca-estoque').value='';
-    navegar('estoque');
-    mostrar();
-    $('material-estoque').value=x.codigo;
-    indicadoresEstoque(estoqueVisivel);
-    $('material-estoque').focus();
-  });
-  const buscaConsumo=dobrar($('busca-consumo').value);
-  consumoVisivel=a.consumo.filter(x=>dobrar(x.codigo+' '+x.descricao+' '+x.setor).includes(buscaConsumo));
-  selecionarPrimeiro($('material-consumo'),[...new Map(consumoVisivel.map(x=>[x.codigo,{codigo:String(x.codigo),nome:x.codigo+' · '+x.descricao}])).values()]);
-  indicadoresConsumo(consumoVisivel);
-  grafo.ranking($('ranking-consumo'),setores.slice(0,5));
-  tabela('consumo',['Setor','Código','Material','Unidade','Pedidos','Saída acumulada','CMD','CMM estimado'],consumoVisivel
-    .map(x=>[x.setor,x.codigo,x.descricao,unidade(x.unidade),x.pedidos,x.total,numero(x.cmd),numero(x.cmm)]));
+  const setores=a.setores.filter(s=>dobrar(s.nome).includes(dobrar($('busca-consumo').value)));
+  const lideres=setores.filter(s=>s.pedidos===setores[0]?.pedidos);
+  $('lider-setor').textContent=lideres.length?'Mais saídas: '+lideres.map(s=>s.nome).join(', ')+' · '+setores[0].pedidos:'Sem saída no período';
+  grafo.ranking($('ranking-consumo'),setores.map(s=>({nome:s.nome,valor:s.pedidos})));
+  tabela('consumo',['Setor','Saídas','Materiais distintos','Volume por unidade','Custo estimado'],setores.map(s=>[
+    s.nome,s.pedidos,new Set(a.consumo.filter(p=>p.setorCodigo===s.codigo).map(p=>p.codigo)).size,
+    s.volumes.map(([u,q])=>numero(q)+' '+u).join(' · '),moeda(custos.get(s.codigo))+(semPreco.has(s.codigo)?' (custo incompleto)':'')
+  ]));
   const buscaEstoque=dobrar($('busca-estoque').value);
   estoqueVisivel=a.estoque.filter(x=>dobrar(x.codigo+' '+x.descricao+' '+x.categoria).includes(buscaEstoque));
   selecionarPrimeiro($('material-estoque'),estoqueVisivel.map(x=>({codigo:String(x.codigo),nome:x.codigo+' · '+x.descricao})));
@@ -156,10 +138,7 @@ function mostrar() {
   });
   tabela('estoque',['Código','Material','Categoria','Unidade','Saldo','CMD geral','CMM estimado','Saldo em dias'],estoqueVisivel
     .map(x=>[x.codigo,x.descricao,x.categoria,unidade(x.unidade),x.saldo,numero(x.cmd),numero(x.cmm),numero(x.cobertura)]));
-  tabela('movimentos',['Data e hora','Tipo','Setor','Material','Quantidade'],a.recentes.map(x=>[
-    dataBR(x.data.slice(0,10))+' '+x.data.slice(11,16),x.tipo==='SAIDA'?'Saída':'Entrada',x.destino||'Almoxarifado',
-    x.descricao,numero(x.quantidade)+' '+unidade(x.unidade)
-  ]));
+
 }
 function navegar(nome) {
   document.body.classList.remove('leitura-qr');
@@ -173,7 +152,8 @@ function navegar(nome) {
     if (botao.dataset.pagina===nome) botao.setAttribute('aria-current','page');
     else botao.removeAttribute('aria-current');
   }
-  $('filtros').hidden=nome==='movimentar';
+  $('filtros').hidden=nome==='movimentar'||nome==='etiquetas';
+  if(nome==='etiquetas' && $('status').classList.contains('acao')) mensagem('');
 }
 
 function produtos() {
@@ -198,7 +178,22 @@ function exibirCarrinho() {
     remover.disabled=!!pendente||enviando;
     remover.setAttribute('aria-label','Remover '+(p?.descricao||codigo));
     remover.onclick=()=>{carrinho.delete(codigo);exibirCarrinho();};
-    li.append(elemento('span',(p?.descricao||codigo)+' · '+numero(qtd)+' '+unidade(p?.unidade||'SEM_UNIDADE')),remover);
+    const editar=elemento('button','Editar');
+    editar.type='button'; editar.className='secundario'; editar.disabled=remover.disabled;
+    editar.onclick=()=>{
+      const campo=elemento('input');campo.type='number';campo.min='1';campo.step='1';campo.value=qtd;
+      campo.setAttribute('aria-label','Quantidade de '+p.descricao);
+      if(tipo==='SAIDA')campo.max=p.saldo;
+      const salvar=elemento('button','Salvar'), cancelar=elemento('button','Cancelar');
+      salvar.type=cancelar.type='button';cancelar.onclick=exibirCarrinho;
+      salvar.onclick=()=>{
+        if(enviando||pendente)return;
+        if(!campo.reportValidity()||!Number.isSafeInteger(campo.valueAsNumber))return;
+        carrinho.set(codigo,campo.valueAsNumber);exibirCarrinho();
+      };
+      li.replaceChildren(elemento('span',p.descricao),campo,salvar,cancelar);campo.focus();campo.select();
+    };
+    li.append(elemento('span',(p?.descricao||codigo)+' · '+numero(qtd)+' '+unidade(p?.unidade||'SEM_UNIDADE')),editar,remover);
     lista.append(li);
   }
   $('carrinho').replaceChildren(carrinho.size?lista:elemento('p','Adicione os materiais que fazem parte do pedido.'));
@@ -235,7 +230,7 @@ async function atualizar() {
       datasAutomaticas();
       mostrar();
       produtos();
-      exibirCarrinho();
+      if(!$('carrinho').querySelector('input'))exibirCarrinho();
       if (!$('status').classList.contains('acao')) mensagem(rubrica==='demo'
         ? 'Demonstração com dados fictícios. Os lançamentos ficam nesta aba.'
         : 'Drive atualizado às '+relogio.format(new Date(base.atualizado)));
@@ -350,7 +345,7 @@ for(const id of ['de','ate']) $(id).oninput=()=>{dias=0;};
 document.querySelectorAll('[data-dias]').forEach(btn=>btn.onclick=()=>{dias=Number(btn.dataset.dias);datasAutomaticas();mostrar();});
 for(const id of ['busca-consumo','busca-estoque']) $(id).oninput=mostrar;
 $('material-estoque').onchange=()=>indicadoresEstoque(estoqueVisivel);
-for (const id of ['material-consumo','material-setor']) $(id).onchange=()=>indicadoresConsumo(consumoVisivel);
+
 $('busca-produto').oninput=produtos;
 $('produto').onchange=exibirSaldo;
 $('destino').onchange=exibirCarrinho;
@@ -433,6 +428,7 @@ function montarEtiqueta(estoque) {
   const folha=$('ficha-et');
   folha.replaceChildren();
   gerarFolha(estoque);
+  if(!document.body.classList.contains('leitura-qr'))return;
   if (!p) {folha.textContent='Nenhum material encontrado.';return;}
   const saida=base.movimentos.reduce((ultima,m)=>String(m.codigo)===String(p.codigo)&&m.tipo==='SAIDA'&&(!ultima||m.data>ultima.data)?m:ultima,null);
   const etiqueta=elemento('article');
@@ -445,18 +441,20 @@ function montarEtiqueta(estoque) {
     img.onerror=()=>img.remove();etiqueta.append(img);
   }
   const u=unidade(p.unidade);
-  for(const linha of ['Saldo atual · '+numero(p.saldo)+' '+u,'CMD · '+numero(p.cmd)+' '+u+'/dia','CMM estimado · '+numero(p.cmm)+' '+u+'/30 dias','Saldo em dias · '+(p.cobertura==null?'Sem média':numero(p.cobertura)+' dias'),'Última saída · '+(saida?dataBR(saida.data.slice(0,10))+' '+saida.data.slice(11,16)+' · '+numero(saida.quantidade)+' '+unidade(saida.unidade)+' · '+saida.destino:'Sem registro'),'Período das médias · '+dataBR($('de').value)+' a '+dataBR($('ate').value)]) etiqueta.append(elemento('div',linha));
+  for(const linha of ['Saldo atual · '+numero(p.saldo)+' '+u,'CMD · '+numero(p.cmd)+' '+u+'/dia','CMM estimado · '+numero(p.cmm)+' '+u+'/30 dias','Saldo em dias · '+(p.cobertura==null?'Sem média':numero(p.cobertura)+' dias'),'Última saída · '+(saida?dataBR(saida.data.slice(0,10))+' '+saida.data.slice(11,16)+' · '+numero(saida.quantidade)+' '+unidade(saida.unidade)+' · '+saida.destino:'Sem registro'),('cmdReferencia' in p ? 'Fonte das médias · CONSUMO.xls' : 'Período das médias · '+dataBR($('de').value)+' a '+dataBR($('ate').value))]) etiqueta.append(elemento('div',linha));
   folha.append(etiqueta);
 }
 $('busca-etiqueta').oninput=mostrar;
 $('item-etiqueta').onchange=mostrar;
+$('traco-et').onchange=mostrar;
 $('imprimir-etiqueta').onclick=()=>window.print();
 
 function gerarFolha(estoque) {
   const folha=$('folha-etiqueta'), botao=$('imprimir-etiqueta');
   const codigos=$('lote-etiquetas').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-  const campos=['larg-et','alt-et','col-et'].map(id=>$(id));
-  const [largura,altura,colunas]=campos.map(c=>c.valueAsNumber);
+  const campos=['larg-et','alt-et','linha-et'].map(id=>$(id));
+  const [largura,altura,linha]=campos.map(c=>c.valueAsNumber);
+  const colunas=Math.floor(199/(largura+1));
   const catalogo=new Map(estoque.map(p=>[String(p.codigo),p]));
   const faltantes=codigos.filter(c=>!catalogo.has(c));
   let aviso='';
@@ -473,7 +471,7 @@ function gerarFolha(estoque) {
   for(const codigo of codigos){
     url.searchParams.set('cod',codigo);
     const qr=qrcode(0,'M');qr.addData(url.href);qr.make();
-    const caixa=elemento('article');caixa.className='et-fisica';caixa.style.height=altura+'mm';
+    const caixa=elemento('article');caixa.className='et-fisica';caixa.style.height=altura+'mm';caixa.style.border=linha+'mm '+$('traco-et').value+' black';
     const img=elemento('img');img.src=qr.createDataURL(4,16);img.alt='QR para ficha '+codigo;
     img.style.width=Math.min(altura-3,largura*.44)+'mm';
     const nome=elemento('div');nome.append(elemento('strong',codigo),elemento('span',catalogo.get(codigo).descricao));
@@ -481,13 +479,15 @@ function gerarFolha(estoque) {
   }
 }
 $('incluir-etiqueta').onclick=()=>{const c=$('item-etiqueta').value;if(c){const lote=$('lote-etiquetas');lote.value=[lote.value.trim(),c].filter(Boolean).join('\n');mostrar();}};
-for(const id of ['lote-etiquetas','larg-et','alt-et','col-et']) $(id).oninput=mostrar;
+for(const id of ['lote-etiquetas','larg-et','alt-et','linha-et']) $(id).oninput=mostrar;
 function abrirFicha(codigo) {
   if(!codigo)return;
   codigoLido=codigo;
   $('busca-etiqueta').value=codigo;
   navegar('etiquetas');
   document.body.classList.add('leitura-qr');
+  $('apenas-qr').hidden=false;
+  if(base)mostrar();
   $('titulo').textContent='Ficha do material';
   if(!hospedado && !base) iniciar(criarExemplo(),'demo');
   $('ficha-et').scrollIntoView({block:'center'});
