@@ -3302,8 +3302,10 @@ function montarEtiqueta(estoque) {
     img.src='https://raw.githubusercontent.com/davilameudd-byte/qrcode_hma/fe0633f47a042752e0e5971006d7d71165f14c5d/fotos/'+encodeURIComponent(foto);
     img.onerror=()=>img.remove();etiqueta.append(img);
   }
+  const inteiro = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0});
+  const numeroFicha = n => n == null ? '—' : n > 0 && n < 1 ? '< 1' : inteiro.format(n);
   const u=unidade(p.unidade);
-  for(const linha of ['Saldo atual · '+numero(p.saldo)+' '+u,'CMD · '+numero(p.cmd)+' '+u+'/dia','CMM estimado · '+numero(p.cmm)+' '+u+'/30 dias','Saldo em dias · '+(p.cobertura==null?'Sem média':numero(p.cobertura)+' dias'),'Última saída · '+(saida?dataBR(saida.data.slice(0,10))+' '+saida.data.slice(11,16)+' · '+numero(saida.quantidade)+' '+unidade(saida.unidade)+' · '+saida.destino:'Sem registro'),('cmdReferencia' in p ? 'Fonte das médias · CONSUMO.xls' : 'Período das médias · '+dataBR($('de').value)+' a '+dataBR($('ate').value))]) etiqueta.append(elemento('div',linha));
+  for(const linha of ['Saldo atual · '+numeroFicha(p.saldo)+' '+u,'CMD · '+numeroFicha(p.cmd)+' '+u+'/dia','CMM estimado · '+numeroFicha(p.cmm)+' '+u+'/30 dias','Saldo em dias · '+(p.cobertura==null?'Sem média':numeroFicha(p.cobertura)+' dias'),'Última saída · '+(saida?dataBR(saida.data.slice(0,10))+' '+saida.data.slice(11,16)+' · '+numeroFicha(saida.quantidade)+' '+unidade(saida.unidade)+' · '+saida.destino:'Sem registro'),('cmdReferencia' in p ? 'Fonte das médias · CONSUMO.xls' : 'Período das médias · '+dataBR($('de').value)+' a '+dataBR($('ate').value))]) etiqueta.append(elemento('div',linha));
   folha.append(etiqueta);
 }
 $('busca-etiqueta').oninput=mostrar;

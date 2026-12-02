@@ -272,7 +272,8 @@ function fichaMaterial_(codigo) {
   const item = base.produtos.find(p => String(p.codigo) === codigo);
   const escapar = valor => String(valor ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const titulo = item ? item.descricao : 'Material não encontrado';
-  const fmt = n => n == null ? '—' : Number(n).toLocaleString('pt-BR', {maximumFractionDigits:6});
+  const inteiro = new Intl.NumberFormat('pt-BR', {maximumFractionDigits:0});
+  const fmt = n => n == null ? '—' : n > 0 && n < 1 ? '< 1' : inteiro.format(n);
   let conteudo = '<p>Confira o código impresso na etiqueta.</p>';
   if (item) {
     const hoje = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd');
@@ -287,13 +288,13 @@ function fichaMaterial_(codigo) {
     }
     const cmd = item.cmdReferencia;
     const un = escapar(item.unidade);
-    const bloco = (nome,valor,legenda) => '<article><span>'+nome+'</span><strong>'+fmt(valor)+'</strong><small>'+legenda+'</small></article>';
+    const bloco = (nome,valor,legenda) => '<article><span>'+nome+'</span><strong>'+escapar(fmt(valor))+'</strong><small>'+legenda+'</small></article>';
     const foto = fotoFicha_(codigo);
     const quando = ultima ? ultima.data.slice(0,10).split('-').reverse().join('/')+' às '+ultima.data.slice(11,16) : '';
     conteudo = (foto ? '<img alt="Foto do material" src="'+foto+'">' : '') +
       '<section class="grade">'+bloco('Saldo atual',item.saldo,un)+bloco('Cobertura',cmd>0?item.saldo/cmd:null,'dias de estoque')+
       bloco('Consumo diário',cmd,'CMD · '+un+'/dia')+bloco('Consumo mensal',item.cmmReferencia,'CMM estimado · '+un+'/30 dias')+
-      '</section><section class="saida"><span>Última saída</span><h2>'+(ultima?fmt(ultima.quantidade)+' '+escapar(ultima.unidade)+' · '+escapar(ultima.destino):'Sem saída registrada')+
+      '</section><section class="saida"><span>Última saída</span><h2>'+(ultima?escapar(fmt(ultima.quantidade))+' '+escapar(ultima.unidade)+' · '+escapar(ultima.destino):'Sem saída registrada')+
       '</h2><p>'+quando+'</p></section><footer>Consumo de referência do CONSUMO.xls. CMM estimado em 30 dias. Consulta às '+Utilities.formatDate(new Date(),FUSO,'HH:mm')+'.</footer>';
   }
   const css = '*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#071b2e;color:#eff8ff;font:16px/1.45 system-ui,sans-serif}header{background:#0c2840;border-bottom:1px solid #39566a;padding:14px max(16px,calc((100vw - 620px)/2));font-weight:700;letter-spacing:.08em}header b{color:#80ead6}main{max-width:650px;margin:auto;padding:22px 16px 36px}.hero{padding:22px 18px;border-radius:16px;background:linear-gradient(105deg,#08223af5,#102e4799),url(https://davilameudd-byte.github.io/hmapn-demo/assets/fundo-hospitalar.png) center/cover}.hero span{color:#8ee5d3;font-weight:650}.hero p{color:#dce8f3}h1{font-size:clamp(24px,6vw,36px);line-height:1.15;margin:8px 0;overflow-wrap:anywhere}.grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}article,.saida{background:linear-gradient(145deg,#173c58,#102b43);border:1px solid #385a71;border-radius:13px;padding:14px;overflow-wrap:anywhere}article strong{display:block;font-size:clamp(26px,7vw,38px);line-height:1.2;color:#a6f3de}article span,.saida span{font-weight:650}small,p,footer{color:#bed2df}p,h2{margin:5px 0}h2{font-size:20px}footer{font-size:13px;margin-top:16px}img{display:block;margin:14px auto;max-width:100%;height:140px;object-fit:contain}';
