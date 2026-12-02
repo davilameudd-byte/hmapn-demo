@@ -8,7 +8,7 @@ Painel com importação de relatórios, histórico em SQLite e o fundo hospitala
 
 | Forma | Dados | Recursos |
 | --- | --- | --- |
-| GitHub Pages ou index.html | Exemplos fictícios | Painel, filtros, busca, histórico demonstrativo e exportação CSV |
+| GitHub Pages ou index.html | Exemplos fictícios | Painel, filtros, busca, saídas por setor, histórico demonstrativo e exportação CSV |
 | Servidor local | Relatórios escolhidos no computador | CSV/XLSX/XLS, monitoramento de pasta, banco SQLite, histórico e CSV |
 
 O GitHub Pages serve HTML, CSS e JavaScript; não executa Python. O servidor está neste repositório, mas o banco hospitalar não fica publicado. A página pública não tenta se conectar ao computador do visitante.
@@ -47,6 +47,16 @@ São caminhos de exemplo. A primeira pasta guarda banco, logs e cópias; a segun
 
 Não há conexão direta à API ou ao banco SALUX. Ela depende do contrato técnico e do acesso fornecidos pela equipe responsável pelo sistema.
 
+### Planilha Adão
+
+Na versão local, a aba **Saídas por setor** apresenta pedidos distintos, linhas de materiais e volumes separados por unidade. Use os filtros de setor e período para comparar a demanda. A última importação aparece na própria aba.
+
+1. Use **Registrar no Google** para lançar movimentações ou **Ver números ao vivo** para abrir os indicadores da planilha.
+2. Use **Baixar movimentos** para obter o CSV completo da aba **Movimentos**. Abra **Importar CSV** e selecione o arquivo, ou salve o CSV na pasta monitorada. Importações repetidas preservam cada movimento uma única vez.
+3. Confira as saídas por setor no painel local. O saldo, a cobertura e os custos do HMAPN continuam baseados nos relatórios SALUX. Os códigos de material da Planilha Adão piloto são distintos dos códigos SALUX, portanto a aba usa os materiais registrados na própria planilha.
+
+Para configurar os atalhos em outra instalação, crie `configuracao.json` dentro da pasta local de dados e informe `planilha_adao_painel` com o endereço do app publicado, `planilha_adao_id` com o identificador da planilha e `planilha_adao_movimentos_gid` com o identificador da aba Movimentos. Esse arquivo é privado e fica fora do Git. O painel do Google consulta a planilha em tempo quase real. A cópia local recebe os lançamentos quando o CSV é atualizado.
+
 ## Indicadores e limites
 
 - Valor em estoque: saldos positivos × custo médio, somados em reais. Saldos negativos são classificados como zerados e não reduzem o valor exibido.
@@ -78,5 +88,6 @@ Os testes usam arquivos fictícios e diretórios temporários. Consulte `VALIDAC
 - `api.js`, `demo-data.js`: modo local e demonstração.
 - `assets/`: fundo hospitalar.
 - `local/`: servidor e importador Python.
+- `google-apps-script/`: código da área privada de lançamentos e da Central ao vivo, com instruções de instalação.
 - `examples/`: relatórios fictícios.
 - `tests/`: testes isolados.

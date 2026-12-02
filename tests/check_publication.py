@@ -62,6 +62,8 @@ def main():
         re.compile(r'\bgithub_pat_[A-Za-z0-9_]{30,}\b'),
         re.compile(r'\bsb_secret_[A-Za-z0-9_-]{20,}\b'),
         re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----'),
+        re.compile(r'https://script\.google\.com/macros/s/[\w-]+/(?:exec|dev)\b'),
+        re.compile(r'https://(?:docs\.google\.com/spreadsheets/d|drive\.google\.com/drive/folders)/[\w-]{15,}'),
     ]
     for name in names:
         path = ROOT / name
@@ -74,7 +76,7 @@ def main():
             errors.append(f'Configuração privada no pacote público: {name}')
         if path.suffix.lower() in {'.csv', '.xls', '.xlsx'} and not name.startswith(('examples/', 'tests/fixtures/')):
             errors.append(f'Planilha fora das pastas de exemplos fictícios: {name}')
-        if not path.is_file() or path.suffix.lower() not in {'.py', '.js', '.json', '.html', '.css', '.md', '.txt', '.yml', '.yaml', '.bat', '.ps1'}:
+        if not path.is_file() or path.suffix.lower() not in {'.py', '.js', '.gs', '.json', '.html', '.css', '.md', '.txt', '.yml', '.yaml', '.bat', '.ps1'}:
             continue
         content = path.read_text('utf-8-sig')
         if any(pattern.search(content) for pattern in secret_patterns):

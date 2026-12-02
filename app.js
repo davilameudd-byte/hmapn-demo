@@ -85,8 +85,30 @@ async function displayItems(priority=false){
  $('previous-page').disabled=page===0;$('next-page').disabled=(page+1)*pageSize>=totalItems;
 }
 function connectionError(ex){document.body.classList.add('disconnected');$('status-source').textContent='SEM CONEXÃO';$('connection-browser').textContent='Serviço indisponível';$('connection-db').textContent='Conexão não verificada';$('connection-files').textContent='Conexão não verificada';$('origin-detail').textContent='Serviço indisponível';flash('Não foi possível atualizar os dados. Os valores exibidos são da última consulta. '+ex.message);}
-function refresh(){if(loading)return loading;loading=(async()=>{try{if(API.local)await API.connect();const s=await getJSON('/api/summary');displaySummary(s);await Promise.all([displayItems(true),displayItems(false)]);return true;}catch(ex){connectionError(ex);return false;}finally{loading=null;}})();return loading;}
-function tab(name){active=name;document.querySelectorAll('.nav-item').forEach(x=>{x.classList.toggle('active',x.dataset.tab===name);if(x.dataset.tab===name)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');});document.querySelectorAll('.tab-section').forEach(x=>x.classList.toggle('active',x.id==='tab-'+name));const names={geral:['VISÃO EXECUTIVA','Central de Inteligência Logística','Estoque, cobertura e prioridades para acompanhar a operação.'],materiais:['ESTOQUE DETALHADO','Materiais e cobertura','Consulte saldos, consumo informado e níveis de atenção.'],historico:['INTELIGÊNCIA HISTÓRICA','Série histórica','Compare as posições de estoque preservadas pelo sistema.'],arquivos:['ENTRADA DE RELATÓRIOS','Central de importações',API.local?'Acompanhe a pasta monitorada e os arquivos recebidos.':'Conheça o fluxo de importação disponível na versão local.'],conexoes:['FONTES DE DADOS','Conexões do sistema','Veja de onde vêm os dados e quais conexões estão disponíveis.']};const [b,t,sub]=names[name];$('breadcrumb-current').textContent=b;$('page-title').innerHTML=escapeHTML(t)+'<span class="title-period">.</span>';$('page-subtitle').textContent=sub;window.scrollTo({top:0,behavior:'instant'});}
+function refresh(){if(loading)return loading;loading=(async()=>{try{if(API.local)await API.connect();const s=await getJSON('/api/summary');displaySummary(s);await Promise.all([displayItems(true),displayItems(false),window.HMAPN_SAIDAS?.atualizar()]);return true;}catch(ex){connectionError(ex);return false;}finally{loading=null;}})();return loading;}
+function tab(name){
+  active=name;
+  document.body.dataset.tab=name;
+  document.querySelectorAll('.nav-item').forEach(x=>{
+    x.classList.toggle('active',x.dataset.tab===name);
+    if(x.dataset.tab===name)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('.tab-section').forEach(x=>x.classList.toggle('active',x.id==='tab-'+name));
+  const names={
+    geral:['VISÃO EXECUTIVA','Central de Inteligência Logística','Estoque, cobertura e prioridades para acompanhar a operação.'],
+    materiais:['ESTOQUE DETALHADO','Materiais e cobertura','Consulte saldos, consumo informado e níveis de atenção.'],
+    historico:['INTELIGÊNCIA HISTÓRICA','Série histórica','Compare as posições de estoque preservadas pelo sistema.'],
+    saidas:[API.local?'PLANILHA ADÃO':'DEMONSTRAÇÃO','Saídas por setor','Compare a demanda dos setores e os materiais mais solicitados.'],
+    arquivos:['ENTRADA DE RELATÓRIOS','Central de importações',API.local?'Acompanhe a pasta monitorada e os arquivos recebidos.':'Conheça o fluxo de importação disponível na versão local.'],
+    conexoes:['FONTES DE DADOS','Conexões do sistema','Veja de onde vêm os dados e quais conexões estão disponíveis.']
+  };
+  const [b,t,sub]=names[name];
+  $('breadcrumb-current').textContent=b;
+  $('page-title').innerHTML=escapeHTML(t)+'<span class="title-period">.</span>';
+  $('page-subtitle').textContent=sub;
+  window.scrollTo({top:0,behavior:'instant'});
+  if(name==='saidas')window.HMAPN_SAIDAS?.atualizar();
+}
 for(const btn of document.querySelectorAll('.nav-item'))btn.addEventListener('click',()=>tab(btn.dataset.tab));
 for(const btn of document.querySelectorAll('[data-go]'))btn.addEventListener('click',()=>tab(btn.dataset.go));
 $('rescan').addEventListener('click',async()=>{const btn=$('rescan');btn.disabled=true;btn.textContent='Atualizando…';try{if(loading)await loading;if(API.local){await API.connect();await getJSON('/api/rescan',{method:'POST'});}if(await refresh())flash(API.local?'Consulta atualizada. Confira o resultado na aba Importações.':'Demonstração atualizada. Os dados continuam fictícios.');}catch(ex){connectionError(ex)}finally{btn.disabled=false;btn.textContent=API.local?'Verificar relatórios':'Atualizar painel';}});
@@ -110,6 +132,16 @@ if(API.local){
  document.body.classList.add('demo-mode');$('import-title').textContent='Como importar na versão local';$('folder-path').textContent='Nenhuma pasta conectada nesta demonstração';
  $('import-instruction').textContent='Esta página pública não recebe relatórios reais. Para importar, abra a versão local pelo iniciador disponível no repositório.';
 }
-refresh().then(ok=>{if(ok&&API.local)$('origin-detail').textContent='SQLite · neste computador';});
+if(location.hash==='#saidas')tab('saidas');
+refresh().then(ok=>{
+  if(!ok||!API.local)return;
+  $('origin-detail').textContent='SQLite · neste computador';
+  const relatorios=API.health?.links?.relatorios;
+  if(relatorios){
+    const atalho=$('relatorios-drive');
+    atalho.querySelector('a').href=relatorios;
+    atalho.hidden=false;
+  }
+});
 if(API.local)setInterval(refresh,30000);
 })();

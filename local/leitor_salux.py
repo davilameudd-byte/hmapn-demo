@@ -201,6 +201,12 @@ def _headers(values):
 
 def parse_report(path):
     matrix=read_table(path)
+    if matrix and 'movimento_id' in _headers(matrix[0]):
+        if path.suffix.lower()!='.csv':raise ValueError('Exporte a aba Movimentos em CSV.')
+        headers=_headers(matrix[0])
+        entries=[dict(zip(headers, row)) for row in matrix[1:] if any(_clean_text(x) for x in row)]
+        if not entries:raise ValueError('A aba Movimentos está vazia.')
+        return 'movimentos_adao', entries, headers
     # Encontra cabeçalho com chave material e saldo/quantidade.
     header_idx=None
     for i,row in enumerate(matrix[:30]):

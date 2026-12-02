@@ -13,6 +13,38 @@
     const total = rows.length, offset = Math.max(0, Number(params.get('offset')) || 0), limit = Math.min(10000, Math.max(1, Number(params.get('limit')) || 100));
     return clone({rows:rows.slice(offset, offset + limit),total,latest:data.latest,offset});
   }
+  function demoSaidas(params) {
+    const movimentos = [
+      ['2026-11-20','D101','DEMO-A','Setor A','DEMO-01','Item demonstrativo A','CX',6],
+      ['2026-11-20','D101','DEMO-A','Setor A','DEMO-02','Item demonstrativo B','UN',24],
+      ['2026-11-21','D102','DEMO-B','Setor B','DEMO-01','Item demonstrativo A','CX',3],
+      ['2026-11-21','D103','DEMO-C','Setor C','DEMO-03','Item demonstrativo C','PCT',9],
+      ['2026-11-22','D104','DEMO-A','Setor A','DEMO-01','Item demonstrativo A','CX',4],
+      ['2026-11-22','D105','DEMO-B','Setor B','DEMO-02','Item demonstrativo B','UN',16],
+      ['2026-11-22','D105','DEMO-B','Setor B','DEMO-03','Item demonstrativo C','PCT',5]
+    ];
+    const de = params.get('de'), ate = params.get('ate'), setor = params.get('setor');
+    const todos = new Set(), setores = new Map(), materiais = new Map(), opcoes = new Map();
+    let itens = 0;
+    for (const [data, pedido, codigo_setor, nome, codigo_produto, descricao, unidade, quantidade] of movimentos) {
+      opcoes.set(codigo_setor, {codigo_setor, setor:nome});
+      if ((setor && setor !== codigo_setor) || (de && data < de) || (ate && data > ate)) continue;
+      todos.add(pedido);
+      itens++;
+      if (!setores.has(codigo_setor)) setores.set(codigo_setor, {setor:nome, pedidos:new Set(), itens:0, volumes:{}});
+      const info = setores.get(codigo_setor);
+      info.pedidos.add(pedido);
+      info.itens++;
+      info.volumes[unidade] = (info.volumes[unidade] || 0) + quantidade;
+      if (!materiais.has(codigo_produto)) materiais.set(codigo_produto, {codigo_produto, descricao, unidade, pedidos:new Set(), quantidade:0});
+      const item = materiais.get(codigo_produto);
+      item.pedidos.add(pedido);
+      item.quantidade += quantidade;
+    }
+    const ordenar = mapa => [...mapa.values()].map(row=>({...row,pedidos:row.pedidos.size})).sort((a,b)=>b.pedidos-a.pedidos);
+    return {totais:{pedidos:todos.size,itens,setores:setores.size},opcoes:[...opcoes.values()],
+      setores:ordenar(setores),materiais:ordenar(materiais),links:{},importado_em:null};
+  }
   async function remote(url, options = {}) {
     const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 45000);
     try {
@@ -37,6 +69,7 @@
     const parsed = new URL(url, 'https://demo.invalid');
     if (parsed.pathname === '/api/summary') return clone(window.HMAPN_DEMO.summary);
     if (parsed.pathname === '/api/items') return demoItems(parsed.searchParams);
+    if (parsed.pathname === '/api/saidas-setor') return demoSaidas(parsed.searchParams);
     if (parsed.pathname === '/api/health') return {ok:true,mode:'demo'};
     if (parsed.pathname === '/api/rescan') return {ok:true,mode:'demo'};
     throw new Error('Esta ação está disponível somente na versão local.');

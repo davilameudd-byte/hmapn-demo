@@ -22,6 +22,7 @@ jobs:
         run: |
           node --check app.js
           node --check api.js
+          node --check saidas-setor.js
           node --check demo-data.js
       - name: Conferir arquivos públicos
         run: python tests/check_publication.py

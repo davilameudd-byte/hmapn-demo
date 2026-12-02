@@ -10,3 +10,26 @@ html{font-size:16px}body{font-size:1rem;line-height:1.5;background:#06182c}butto
 @media(max-width:800px){.sidebar{width:100%;height:auto;position:static;display:block;padding:16px 18px}.app-shell{display:block}.brand{padding:0 0 16px}.brand strong{font-size:22px}.brand span{font-size:10px}.brand-icon{width:38px;height:38px}.sidebar .aside-caption,.sidebar-bottom{display:none}.menu{flex-direction:row;overflow-x:auto;gap:7px;padding:2px 2px 5px}.nav-item{width:auto;flex-shrink:0;padding:10px 12px;font-size:14px;gap:7px}.nav-icon{font-size:18px;min-width:16px}.main-content{background-attachment:scroll;background-position:65% top}.header{height:58px;padding:0 19px}.breadcrumb{font-size:11px;gap:9px}.header-right{gap:9px}.avatar{display:none}.header-right .network-badge{display:inline-flex;font-size:10px;padding:6px 9px}.content-area{padding:24px 18px}.page-heading{min-height:0;gap:18px}.page-heading h1{font-size:30px}.subtitle{font-size:15px;margin-top:12px}.kicker{font-size:10px;letter-spacing:1.4px}.cards-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.metric-card{min-height:139px;padding:17px}.metric-card strong{font-size:27px}.metric-title{font-size:14px;line-height:1.45}.metric-detail{font-size:12px}.source-strip{padding:12px;gap:12px}.source-right{width:100%;justify-content:flex-start}.source-left{flex-wrap:wrap}.connection-grid{grid-template-columns:1fr}.two-col{grid-template-columns:1fr}.panel-head{padding:21px 19px 0;gap:10px}.panel-head h2{font-size:18px}.panel-head p{font-size:14px}.panel-kicker{font-size:10px}.tag{font-size:11px}.table-outer{padding:14px 10px}.panel-note{padding:0 19px 20px}.trend-chart{height:245px;padding-left:0;padding-right:12px}.status-body{padding:24px 19px;gap:25px}.donut-wrap{width:135px;height:135px;flex-basis:135px}.legend-row,.legend-num{font-size:14px}.filters{padding:20px 19px 5px}.search-field{min-width:100%;width:100%;flex:auto}.filters select{flex:1;min-width:160px}.pagination{padding:10px 19px 20px;flex-wrap:wrap}.material-panel .panel-head{flex-wrap:wrap}.folder-box{margin:22px 19px 16px}.instruction{padding:0 19px}.info-block,.upload-area{margin:20px 19px}.health-rows{padding:12px 19px 20px}.groups-content{padding:24px 19px 10px}.large-graph{height:260px;margin-left:0;margin-right:5px}.connection-card{padding:23px}.connection-guide{padding:23px}.disclaimer{font-size:13px}.mode-note{font-size:13px}}
 @media(max-width:440px){.content-area{padding:22px 14px}.sidebar{padding:16px 14px}.header{padding:0 14px}.breadcrumb{font-size:10px}.header-right .network-badge{font-size:9px}.page-heading h1{font-size:29px}.metric-card{padding:15px 13px}.metric-card strong{font-size:25px}.metric-title{font-size:13px}.status-body{gap:17px;padding-left:16px;padding-right:16px}.donut-wrap{width:112px;height:112px;flex-basis:112px}.legend-row,.legend-num{font-size:13px}.legend-left{gap:6px}.status-legend{gap:9px}.source-right{flex-wrap:wrap;font-size:12px}.source-right strong{font-size:12px}.panel-head{flex-wrap:wrap}.trend-chart{height:230px}.filters select{min-width:100%}.table-outer table{min-width:580px}.health-rows>div{font-size:13px}.health-rows strong{font-size:13px}.connection-card h2{font-size:20px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+body[data-tab="saidas"] .source-strip { display: none; }
+.saidas-filtros { margin-bottom: 18px; }
+.saidas-filtros .filters { align-items: end; }
+.saidas-filtros label { display: grid; gap: 5px; font-size: 13px; color: #d4e6f2; }
+.saidas-filtros input[type="date"] {
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 1px solid #a1c5dc55;
+  border-radius: 9px;
+  background: #0a263e;
+  color: #d9ebf7;
+  color-scheme: dark;
+}
+.saidas-acoes { display: flex; flex-wrap: wrap; gap: 9px; padding: 15px 23px 12px; }
+.saidas-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.saidas-cards .metric-card { min-height: 104px; }
+#tab-saidas td:last-child { min-width: 115px; }
+@media (max-width: 520px) {
+  .saidas-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .saidas-filtros .filters label:first-child { width: 100%; }
+  .saidas-acoes { padding-inline: 19px; }
+}

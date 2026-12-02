@@ -19,6 +19,7 @@
       <button class="nav-item active" data-tab="geral" aria-current="page"><span class="nav-icon" aria-hidden="true">◫</span><span>Visão geral</span></button>
       <button class="nav-item" data-tab="materiais"><span class="nav-icon" aria-hidden="true">▦</span><span>Materiais</span></button>
       <button class="nav-item" data-tab="historico"><span class="nav-icon" aria-hidden="true">⌁</span><span>Série histórica</span></button>
+      <button class="nav-item" data-tab="saidas" hidden><span class="nav-icon" aria-hidden="true">↗</span><span>Saídas por setor</span></button>
       <button class="nav-item" data-tab="arquivos"><span class="nav-icon" aria-hidden="true">☷</span><span>Importações</span></button>
       <button class="nav-item" data-tab="conexoes"><span class="nav-icon" aria-hidden="true">⌘</span><span>Conexões</span></button>
     </nav>
@@ -57,7 +58,46 @@
         <div class="pagination"><span id="materials-count" aria-live="polite">0 itens</span><div><button id="previous-page" class="secondary-action" disabled>Anterior</button><button id="next-page" class="secondary-action" disabled>Próxima</button></div></div><p class="panel-note">* Estimativa de consumo médio mensal = CMD × 30. Quantidades mantêm a unidade de cada material. O CSV inclui todos os resultados dos filtros.</p>
       </div></section>
       <section class="tab-section" id="tab-historico" aria-label="Série histórica"><div class="panel"><div class="panel-head"><div><div class="panel-kicker">INTELIGÊNCIA HISTÓRICA</div><h2>Evolução das posições</h2><p>Posições preservadas para comparar o estoque ao longo do tempo.</p></div></div><div id="history-chart-large" class="trend-chart large-graph"></div><div class="table-outer" role="region" aria-label="Histórico de posições" tabindex="0"><table><thead><tr><th scope="col">DATA DO ARQUIVO</th><th scope="col">RELATÓRIO</th><th scope="col">ITENS</th><th scope="col">VALOR</th><th scope="col">ZERADOS</th><th scope="col">CRÍTICOS</th></tr></thead><tbody id="history-rows"></tbody></table></div><p class="panel-note">A data vem da modificação do arquivo, não de um carimbo confirmado do SALUX. No envio pelo navegador, a data é a do recebimento. O histórico depende das posições importadas.</p></div></section>
+      <section class="tab-section" id="tab-saidas" aria-label="Saídas por setor">
+        <div class="panel saidas-filtros">
+          <form id="saidas-filtros" class="filters">
+            <label>Setor<select id="saidas-setor" name="setor"><option value="">Todos os setores</option></select></label>
+            <label>Data inicial<input name="de" type="date"></label>
+            <label>Data final<input name="ate" type="date"></label>
+            <button class="secondary-action" type="submit">Filtrar</button>
+          </form>
+          <div class="saidas-acoes">
+            <a id="saidas-registro" class="primary-action" target="_blank" rel="noopener noreferrer" hidden>Registrar no Google</a>
+            <a id="saidas-vivo" class="secondary-action" target="_blank" rel="noopener noreferrer" hidden>Ver números ao vivo</a>
+            <a id="saidas-csv" class="secondary-action" target="_blank" rel="noopener noreferrer" hidden>Baixar movimentos</a>
+            <button data-go="arquivos" type="button" class="secondary-action">Importar CSV</button>
+          </div>
+          <p class="panel-note" id="saidas-status" role="status">Aguardando consulta à base local.</p>
+        </div>
+        <div class="cards-grid saidas-cards">
+          <article class="metric-card accent-cyan"><span class="metric-title">Pedidos de saída</span><strong id="saidas-pedidos">—</strong></article>
+          <article class="metric-card accent-blue"><span class="metric-title">Linhas de materiais</span><strong id="saidas-itens">—</strong></article>
+          <article class="metric-card accent-green"><span class="metric-title">Setores atendidos</span><strong id="saidas-atendidos">—</strong></article>
+        </div>
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head"><div><h2>Saídas por setor</h2><p>Volumes por unidade e número de pedidos atendidos.</p></div></div>
+            <div class="table-outer" role="region" aria-label="Totais por setor" tabindex="0"><table>
+              <thead><tr><th scope="col">SETOR</th><th scope="col">PEDIDOS</th><th scope="col">LINHAS</th><th scope="col">VOLUMES</th></tr></thead>
+              <tbody id="saidas-totais-setor"></tbody>
+            </table></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><h2>Materiais mais solicitados</h2><p>Até 100 resultados, ordenados pelo número de pedidos.</p></div></div>
+            <div class="table-outer" role="region" aria-label="Materiais de saída" tabindex="0"><table>
+              <thead><tr><th scope="col">MATERIAL</th><th scope="col">PEDIDOS</th><th scope="col">QUANTIDADE</th></tr></thead>
+              <tbody id="saidas-totais-material"></tbody>
+            </table></div>
+          </div>
+        </div>
+      </section>
       <section class="tab-section" id="tab-arquivos" aria-label="Importações">
+        <p id="relatorios-drive" hidden><a class="secondary-action" target="_blank" rel="noopener noreferrer">Abrir pasta de relatórios no Drive</a></p>
         <div class="two-col">
           <div class="panel"><div class="panel-head"><div><div class="panel-kicker">ENTRADA DE RELATÓRIOS</div><h2 id="import-title">Importação local</h2><p id="import-description">Relatórios XLS, XLSX ou CSV no formato esperado.</p></div></div><div id="folder-path" class="folder-box">—</div><p class="instruction" id="import-instruction">Na versão local, a pasta é monitorada automaticamente e os arquivos recebidos alimentam os indicadores.</p><div id="upload-area" class="upload-area" hidden><label class="upload-label" for="upload">Selecionar relatório</label><input id="upload" type="file" accept=".csv,.xls,.xlsx"><p>Até 25 MB. Confira o relatório antes de importar. Dados incompletos ou incompatíveis são rejeitados.</p></div><div id="demo-download" class="upload-area"><a class="secondary-action" href="./examples/estoque-ficticio.csv" download>Baixar CSV de exemplo</a><p>Use este arquivo fictício para testar a versão local.</p></div><div class="info-block"><strong>Integração por arquivo</strong><span>A exportação no SALUX continua manual. A API direta do hospital não está configurada.</span></div></div>
           <div class="panel"><div class="panel-head"><div><div class="panel-kicker">CONTROLE DE QUALIDADE</div><h2>Estado do importador</h2><p id="health-caption">Exemplo do acompanhamento de coletas.</p></div></div><div class="health-rows"><div><span>Última verificação</span><strong id="health-last">—</strong></div><div><span>Arquivos encontrados</span><strong id="health-files">—</strong></div><div><span>Coletas válidas</span><strong id="health-imports">—</strong></div><div><span>Falha de monitoramento</span><strong id="health-error">—</strong></div></div></div>
@@ -77,6 +117,6 @@
     </div>
   </main>
 </div>
-<script src="./demo-data.js"></script><script src="./api.js"></script><script src="./app.js"></script>
+<script src="./demo-data.js"></script><script src="./api.js"></script><script src="./saidas-setor.js"></script><script src="./app.js"></script>
 </body>
 </html>

@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <base target="_top">
+  <style>
+    :root{font:16px/1.45 system-ui,sans-serif;color:#152f3c;background:#eef4f5;--entrada:#08675b;--saida:#1e56a1;--borda:#d3e0e4;--suave:#4b636e}
+    *{box-sizing:border-box}
+    body{margin:0}
+    header{background:#102f3e;color:white;padding:22px 24px}
+    header div,main{max-width:1260px;margin:auto}
+    header div{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+    header small{display:block;color:#9be2d5;font-weight:700;letter-spacing:.07em}
+    header a{color:white;text-underline-offset:4px}
+    h1{font-size:clamp(25px,4vw,36px);margin:2px 0 0;letter-spacing:-.035em}
+    main{padding:20px 20px 36px}
+    section,.filtros,article{background:white;border:1px solid var(--borda);border-radius:12px;padding:16px}
+    h2{font-size:20px;margin:0 0 8px}
+    p{margin:0}
+    small,.nota{color:var(--suave);font-size:14px}
+    .filtros{display:grid;grid-template-columns:minmax(200px,2fr) repeat(2,minmax(140px,1fr)) auto;align-items:end;gap:12px}
+    label{display:block;font-size:14px;font-weight:650}
+    input,button{font:inherit}
+    input:not([type=checkbox]){display:block;width:100%;color:inherit;padding:8px;margin-top:5px;border:1px solid #acc3cc;border-radius:7px;min-height:42px;background:white}
+    button{min-height:42px;border:0;border-radius:7px;background:#173d4f;color:white;padding:0 13px;font-weight:650;cursor:pointer}
+    :focus-visible{outline:3px solid #41998e;outline-offset:2px}
+    .linha{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 1px 14px}
+    .erro{color:#982f21;font-weight:650}
+    .cartoes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:14px}
+    article{display:grid;align-content:start;gap:4px;min-height:110px}
+    article strong{font-size:32px;line-height:1.1;font-variant-numeric:tabular-nums}
+    article:first-child strong{color:var(--entrada)}
+    article:nth-child(2) strong{color:var(--saida)}
+    #cartao-zerados strong{color:#982f21}
+    .dupla{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
+    .separado{margin-bottom:12px}
+    .rolagem{overflow:auto;max-height:360px}
+    table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+    th,td{text-align:left;padding:8px;border-bottom:1px solid #e0e9ec}
+    th{background:#f0f5f7;color:#244555;white-space:nowrap}
+    tbody tr:last-child td{border-bottom:0}
+    .zero{color:#982f21;font-weight:700}
+    .legenda{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0;color:var(--suave);font-size:13px}
+    .legenda span::before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:2px;background:var(--cor)}
+    .periodo{display:grid;grid-template-columns:90px minmax(0,1fr);gap:7px;align-items:center;margin:6px 0;font-size:13px}
+    .medida{display:grid;grid-template-columns:minmax(0,1fr) 42px;align-items:center;gap:5px}
+    .trilho{height:8px;border-radius:3px;background:#edf2f5;overflow:hidden}
+    .barra{display:block;height:100%;background:var(--cor)}
+    .controle-estoque{display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin-top:8px}
+    .controle-estoque label:first-child{min-width:min(100%,270px)}
+    .controle-estoque label:last-child{padding-bottom:10px}
+    [hidden]{display:none!important}
+    :root{font-family:"Segoe UI",system-ui,sans-serif;background:#eef3f9;color:#142841;--borda:#d8e3f0;--suave:#49627b}
+    header{background:linear-gradient(115deg,#0b1d35 0%,#132f50 65%,#0a514f 100%);padding:36px 24px 68px}
+    header small{color:#9fecdd;font-size:.78rem;letter-spacing:.1em}
+    header a{color:#eefbff;border:1px solid #829fb8;border-radius:9px;padding:10px 14px;text-decoration:none;font-weight:650}
+    header a:hover{background:#ffffff18}
+    main{position:relative;padding-top:0;margin:-39px auto 0}
+    section,.filtros,article{border-radius:14px;box-shadow:0 5px 18px #1731500c}
+    section{padding:19px}
+    h2{font-size:18px;letter-spacing:-.015em}
+    .filtros{padding:17px;gap:13px}
+    .atalhos{grid-column:1/-1;display:flex;gap:7px;flex-wrap:wrap}
+    .atalhos button{min-height:35px;background:#f0f5fc;border:1px solid #d4e3f2;color:#244263;font-size:13px}
+    .atalhos button[aria-pressed="true"]{background:#e0effe;border-color:#5593d8;color:#143b6d}
+    .linha{margin:13px 0 17px}
+    #status{padding:5px 10px;background:#e2f2ed;color:#0e5e4c;border-radius:7px;font-size:13px}
+    #status.erro{background:#fbe9e6;color:#982f21}
+    .cartoes,.dupla{gap:15px;margin-bottom:15px}
+    article{border-top:3px solid #7f9bb7;min-height:123px;gap:7px}
+    article:first-child{border-top-color:var(--entrada)}
+    article:nth-child(2){border-top-color:var(--saida)}
+    #cartao-zerados{border-top-color:#bc6150}
+    article span{font-size:14px;font-weight:650}
+    article strong{font-size:36px;letter-spacing:-.035em}
+    th{position:sticky;top:0;background:#edf3fa;color:#39516c}
+    tr:hover td{background:#f7faff}
+    #ranking-setores table,#setores-dia table{min-width:360px}
+    .rolagem>p{padding:16px 0 6px}
+    #dados[aria-busy="true"]{opacity:.58}
+    @media(max-width:900px){.cartoes{grid-template-columns:repeat(3,minmax(0,1fr))}.filtros{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:620px){header{padding:20px 16px 56px}main{padding:0 12px 18px}.dupla{grid-template-columns:1fr}.cartoes{grid-template-columns:repeat(2,minmax(0,1fr))}.filtros label:first-child,.filtros button[type="submit"]{grid-column:1/-1}section{padding:15px}}
+  </style>
+</head>
+<body>
+  <header><div><h1><small>HMAPN · ALMOXARIFADO</small>Central de Inteligência Logística</h1><a href="<?= appUrl ?>">Registrar entrada ou saída</a></div></header>
+  <main>
+    <form class="filtros" id="filtros">
+      <label>Buscar setor<input id="setor" type="search" list="setores" placeholder="Todos os setores" autocomplete="off"></label>
+      <datalist id="setores"></datalist>
+      <label>Data inicial<input id="de" type="date" required></label>
+      <label>Data final<input id="ate" type="date" required></label>
+      <button type="submit">Atualizar</button>
+      <div class="atalhos" aria-label="Períodos rápidos">
+        <button type="button" data-dias="1" aria-pressed="false">Hoje</button>
+        <button type="button" data-dias="7" aria-pressed="false">Últimos 7 dias</button>
+        <button type="button" data-dias="30" aria-pressed="true">Últimos 30 dias</button>
+      </div>
+    </form>
+    <div class="linha"><p class="nota" id="escopo">Movimentações do período e saldo atual do almoxarifado.</p><p class="nota" id="status" role="status">Carregando indicadores…</p></div>
+    <div id="dados" hidden>
+      <div class="cartoes" aria-label="Totais">
+        <article><span>Entradas</span><strong id="entradas"></strong><small>Pedidos recebidos</small></article>
+        <article><span>Saídas</span><strong id="saidas"></strong><small>Pedidos atendidos</small></article>
+        <article><span>Itens movimentados</span><strong id="itens"></strong><small>Linhas de pedidos</small></article>
+        <article><span>Materiais cadastrados</span><strong id="cadastrados"></strong><small>Estoque geral</small></article>
+        <article id="cartao-zerados"><span>Materiais sem saldo</span><strong id="zerados"></strong><small>Estoque geral</small></article>
+      </div>
+      <div class="dupla">
+        <section><h2>Pedidos ao longo do tempo</h2><p class="nota" id="agrupamento"></p>
+          <div class="legenda"><span style="--cor:var(--entrada)">Entradas</span><span style="--cor:var(--saida)">Saídas</span></div>
+          <div id="serie" class="rolagem"></div>
+        </section>
+        <section><h2>Volume por unidade</h2><p class="nota">As quantidades são agrupadas pela unidade cadastrada.</p><div id="volumes" class="rolagem"></div></section>
+      </div>
+      <div class="dupla">
+        <section><h2>Saídas por setor no período</h2><p class="nota">Distribuição registrada pela Planilha Adão.</p><div id="ranking-setores" class="rolagem"></div></section>
+        <section><h2>Saídas do dia por setor</h2><p class="nota" id="dia-referencia"></p><div id="setores-dia" class="rolagem"></div></section>
+      </div>
+      <section class="separado"><h2>Materiais mais solicitados</h2><p class="nota">Ordem pela frequência nos pedidos de saída do período e setor selecionados.</p><div id="ranking-produtos" class="rolagem"></div></section>
+      <section class="separado">
+        <h2>Posição atual de estoque</h2><p class="nota">Saldo geral do almoxarifado, independente do período e setor.</p>
+        <div class="controle-estoque"><label>Buscar material<input id="busca-estoque" type="search" placeholder="Código, nome ou categoria"></label>
+          <label><input id="so-zerados" type="checkbox"> Somente materiais sem saldo</label></div>
+        <div id="estoque" class="rolagem"></div>
+      </section>
+      <section><h2>Últimas movimentações do período</h2><div id="recentes" class="rolagem"></div></section>
+    </div>
+  </main>
+  <script>
+    const $ = id => document.getElementById(id);
+    const formato = new Intl.NumberFormat('pt-BR');
+    const fuso = 'America/Sao_Paulo';
+    const relogio = new Intl.DateTimeFormat('pt-BR',{timeZone:fuso,timeStyle:'medium'});
+    const local = new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC',dateStyle:'short',timeStyle:'short'});
+    const numero = n => formato.format(n);
+    const volumeTexto = quantidades => quantidades.map(([unidade, quantidade]) => numero(quantidade) + ' ' + unidade).join(' · ');
+    const linhasSetor = setores => setores.map(([nome, pedidos, linhas, volume]) => [nome, pedidos, linhas, volumeTexto(volume)]);
+    const normalizar = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+    let setores = [], produtos = [], emConsulta = false, enfileirado = false;
+    let ultimoRecorte = '';
+    const calendario = new Intl.DateTimeFormat('pt-BR',{timeZone:fuso,year:'numeric',month:'2-digit',day:'2-digit'});
+    const atalhos = document.querySelectorAll('[data-dias]');
+    let diasAtivos = 30;
+    function aplicarPeriodoAutomatico() {
+      if (!diasAtivos) return;
+      const partes = Object.fromEntries(calendario.formatToParts(new Date()).map(({type,value})=>[type,value]));
+      const hoje = partes.year + '-' + partes.month + '-' + partes.day;
+      $('ate').value = hoje;
+      $('de').value = new Date(Date.parse(hoje) - (diasAtivos - 1) * 86400000).toISOString().slice(0,10);
+      $('ate').setCustomValidity('');
+    }
+    function selecionarAtalho(dias) {
+      diasAtivos = dias;
+      atalhos.forEach(botao => botao.setAttribute('aria-pressed', Number(botao.dataset.dias) === dias));
+    }
+
+    function elemento(tag,texto,classe) {
+      const item = document.createElement(tag);
+      if (texto !== undefined) item.textContent = texto;
+      if (classe) item.className = classe;
+      return item;
+    }
+    function tabela(id,cabecalhos,linhas,vazio,realcarSaldo = false) {
+      const alvo = $(id);
+      if (!linhas.length) {
+        alvo.replaceChildren(elemento('p',vazio,'nota'));
+        return;
+      }
+      const tabela = elemento('table');
+      const cabecalho = tabela.createTHead().insertRow();
+      for (const texto of cabecalhos) {
+        const celula = elemento('th',texto);
+        celula.scope = 'col';
+        cabecalho.append(celula);
+      }
+      const corpo = tabela.createTBody();
+      for (const valores of linhas) {
+        const linha = corpo.insertRow();
+        valores.forEach((valor,indice)=>{
+          const celula = linha.insertCell();
+          celula.textContent = typeof valor === 'number' ? numero(valor) : valor;
+          if (realcarSaldo && indice === valores.length - 1 && valor === 0) celula.className = 'zero';
+        });
+      }
+      alvo.replaceChildren(tabela);
+    }
+    function desenharSerie(serie,porMes) {
+      $('agrupamento').textContent = porMes ? 'Meses com pedidos no período' : 'Dias com pedidos no período';
+      $('serie').replaceChildren();
+      if (!serie.length) {
+        $('serie').append(elemento('p','Sem pedidos neste recorte.','nota'));
+        return;
+      }
+      const maximo = serie.reduce((max,[,entrada,saida])=>Math.max(max,entrada,saida),1);
+      for (const [tempo,entrada,saida] of serie) {
+        const [ano,mes,dia] = tempo.split('-');
+        const periodo = elemento('div',undefined,'periodo');
+        const contagens = elemento('div');
+        for (const [nome,n] of [['entrada',entrada],['saida',saida]]) {
+          const medida = elemento('div',undefined,'medida');
+          const trilho = elemento('div',undefined,'trilho');
+          trilho.setAttribute('aria-hidden','true');
+          const barra = elemento('span',undefined,'barra');
+          barra.style.width = 100*n/maximo + '%';
+          barra.style.setProperty('--cor','var(--'+nome+')');
+          trilho.append(barra);
+          const total = elemento('span',numero(n));
+          total.setAttribute('aria-label',nome === 'entrada' ? n+' entradas' : n+' saídas');
+          medida.append(trilho,total);
+          contagens.append(medida);
+        }
+        periodo.append(elemento('span',porMes ? mes+'/'+ano : dia+'/'+mes+'/'+ano),contagens);
+        $('serie').append(periodo);
+      }
+    }
+    function desenharEstoque() {
+      const termo = normalizar($('busca-estoque').value);
+      const somenteZerados = $('so-zerados').checked;
+      const visiveis = produtos.filter(([codigo,nome,categoria,,saldo]) =>
+        (!somenteZerados || saldo === 0) && normalizar([codigo,nome,categoria].join(' ')).includes(termo));
+      tabela('estoque',['Código','Material','Categoria','Unidade','Saldo'],visiveis,'Nenhum material encontrado.',true);
+    }
+    function desenhar(dados,filtro) {
+      setores = dados.setores;
+      produtos = dados.produtos.slice().sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'));
+      $('setores').replaceChildren(...setores.map(([codigo,nome])=>new Option(nome,codigo+' · '+nome)));
+      const {resumo} = dados;
+      const destino = setores.find(([codigo])=>codigo === filtro.setor);
+      $('escopo').textContent = destino ? 'Saídas para '+destino[1]+'. As entradas são registradas no almoxarifado.' :
+        'Entradas do almoxarifado e saídas para todos os setores.';
+      $('entradas').textContent = destino ? '—' : numero(resumo.entradas);
+      $('saidas').textContent = numero(resumo.saidas);
+      $('itens').textContent = numero(resumo.itens);
+      $('cadastrados').textContent = numero(produtos.length);
+      $('zerados').textContent = numero(produtos.filter(linha=>linha[4] === 0).length);
+      desenharSerie(resumo.serie,resumo.porMes);
+      tabela('volumes',['Unidade','Entradas','Saídas'],resumo.volumes.map(([u,e,s])=>[u,destino?'—':e,s]),'Sem volume neste recorte.');
+      const campos = ['Setor','Pedidos','Linhas','Volumes'];
+      tabela('ranking-setores', campos, linhasSetor(resumo.setores), 'Sem saídas neste recorte.');
+      $('dia-referencia').textContent = 'Dia de referência: ' + filtro.ate.split('-').reverse().join('/') + ' (data final do filtro).';
+      tabela('setores-dia', campos, linhasSetor(resumo.setoresDia), 'Sem saídas nesse dia.');
+      tabela('ranking-produtos',['Material','Categoria','Pedidos','Quantidade'],resumo.produtos.map(([n,c,p,q])=>
+        [n,c,p,volumeTexto(q)]),'Sem materiais de saída neste recorte.');
+      tabela('recentes',['Data e hora','Tipo','Setor','Material','Categoria','Quantidade','Saldo após'],resumo.recentes.map(
+        ([data,tipo,setor,nome,categoria,qtd,unidade,saldo])=>[local.format(new Date(Math.round((data-25569)*86400000))),
+          tipo==='SAIDA'?'Saída':'Entrada',setor||'Almoxarifado',nome,categoria,numero(qtd)+' '+unidade,saldo]),'Sem movimentações neste recorte.');
+      desenharEstoque();
+      $('dados').hidden = false;
+    }
+    function lerFiltro() {
+      const texto = normalizar($('setor').value);
+      const achado = setores.find(([codigo,nome])=>[codigo,nome,codigo+' · '+nome].some(v=>normalizar(v)===texto));
+      $('setor').setCustomValidity(texto && !achado ? 'Selecione um setor da lista ou limpe o campo.' : '');
+      $('ate').setCustomValidity($('de').value > $('ate').value ? 'A data final deve ser igual ou posterior à inicial.' : '');
+      if (!$('filtros').checkValidity()) return null;
+      return {de:$('de').value,ate:$('ate').value,setor:achado ? achado[0] : ''};
+    }
+    function atualizar() {
+      aplicarPeriodoAutomatico();
+      const filtro = lerFiltro();
+      if (!filtro) return;
+      const chave = JSON.stringify(filtro);
+      if (chave !== ultimoRecorte) {
+        $('dados').setAttribute('aria-busy', 'true');
+        $('status').classList.remove('erro');
+        $('status').textContent = 'Consultando o recorte selecionado…';
+      }
+      if (emConsulta) {enfileirado=true;return;}
+      emConsulta = true;
+      const encerrar = ()=>{
+        emConsulta = false;
+        if (enfileirado) {enfileirado=false;atualizar();}
+      };
+      google.script.run.withSuccessHandler(dados=>{
+        if (JSON.stringify(lerFiltro()) === chave) {
+          desenhar(dados,filtro);
+          ultimoRecorte = chave;
+          $('dados').removeAttribute('aria-busy');
+          $('status').classList.remove('erro');
+          $('status').textContent = 'Drive · atualizado às '+relogio.format(new Date(dados.atualizado));
+        }
+        encerrar();
+      }).withFailureHandler(()=>{
+        if (JSON.stringify(lerFiltro()) === chave) {
+          $('dados').removeAttribute('aria-busy');
+          $('status').classList.add('erro');
+          $('status').textContent = ultimoRecorte
+            ? 'Falha na atualização. Dados da última consulta bem-sucedida.'
+            : 'Falha na atualização. Clique em Atualizar para tentar novamente.';
+        }
+        encerrar();
+      }).consultarIndicadores(filtro);
+    }
+    $('filtros').onsubmit = evento=>{evento.preventDefault();atualizar();};
+    atalhos.forEach(botao => botao.onclick = () => {
+      selecionarAtalho(Number(botao.dataset.dias));
+      atualizar();
+    });
+    for (const id of ['setor','de','ate']) {
+      $(id).oninput = ()=>{
+        if (id !== 'setor') selecionarAtalho(0);
+        $(id).setCustomValidity('');
+        $('ate').setCustomValidity('');
+      };
+      $(id).onchange = ()=>{if (lerFiltro()) atualizar();else $('filtros').reportValidity();};
+    }
+    $('busca-estoque').oninput = desenharEstoque;
+    $('so-zerados').onchange = desenharEstoque;
+    document.addEventListener('visibilitychange',()=>{if (!document.hidden) atualizar();});
+    setInterval(()=>{if (!document.hidden && !emConsulta) atualizar();},15000);
+    atualizar();
+  </script>
+</body>
+</html>

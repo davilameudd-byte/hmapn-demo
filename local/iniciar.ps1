@@ -7,6 +7,7 @@ if (Test-Path -LiteralPath $settingsFile) {
     $savedSettings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
     if (-not $env:HMAPN_INPUT_DIR -and $savedSettings.pasta_relatorios) { $env:HMAPN_INPUT_DIR = $savedSettings.pasta_relatorios }
     if (-not $env:HMAPN_PORT -and $savedSettings.porta) { $env:HMAPN_PORT = [string]$savedSettings.porta }
+    if (-not $env:HMAPN_PYTHON -and $savedSettings.python) { $env:HMAPN_PYTHON = [string]$savedSettings.python }
 }
 $serverPort = if ($env:HMAPN_PORT) { [int]$env:HMAPN_PORT } else { 8765 }
 if ($serverPort -lt 1024 -or $serverPort -gt 65535) { throw 'Escolha uma porta entre 1024 e 65535.' }
@@ -28,8 +29,12 @@ try {
     }
     if ($runningHealth) { throw ('A porta ' + $serverPort + ' ja esta em uso. Encerre o outro painel ou escolha outra porta em ajustes-locais.json.') }
     $pythonExe = $null
+    if ($env:HMAPN_PYTHON -and (Test-Path -LiteralPath $env:HMAPN_PYTHON -PathType Leaf)) {
+        & $env:HMAPN_PYTHON -c 'import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)' 2>$null
+        if ($LASTEXITCODE -eq 0) { $pythonExe = $env:HMAPN_PYTHON }
+    }
     $pyLauncher = Get-Command py -ErrorAction SilentlyContinue
-    if ($pyLauncher) {
+    if (-not $pythonExe -and $pyLauncher) {
         $resolvedPython = & $pyLauncher.Source -3 -c 'import sys; print(sys.executable) if sys.version_info >= (3,10) else sys.exit(1)' 2>$null
         if ($LASTEXITCODE -eq 0 -and $resolvedPython -and (Test-Path -LiteralPath $resolvedPython.Trim())) { $pythonExe = $resolvedPython.Trim() }
     }

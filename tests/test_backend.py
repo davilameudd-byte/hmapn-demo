@@ -28,6 +28,7 @@ LOCAL = REPO / 'local'
 EXAMPLE = REPO / 'examples' / 'estoque-ficticio.csv'
 sys.path.insert(0, str(LOCAL))
 from leitor_salux import parse_report, read_table
+from movimentos_adao import COLUNAS, resumir_saidas
 
 
 def write_xlsx(path, matrix):
@@ -220,6 +221,42 @@ class IsolatedBackend(unittest.TestCase):
 
 
 class StorageTests(IsolatedBackend):
+    def movimentos(self, nome, linhas):
+        caminho = self.backend.INPUT_DIR / nome
+        with caminho.open('w', encoding='utf-8-sig', newline='') as arquivo:
+            csv.writer(arquivo).writerows([COLUNAS, *linhas])
+        return caminho
+
+    def test_adao_agrega_pedidos_por_setor_e_remove_repeticao_entre_csvs(self):
+        dia = '01/12/2026 23:59:59'
+        luva = ('m1','p1',dia,'SAIDA','UTI','UTI','L','Luva','EPI','CX','1.000','-1.000')
+        gaze = ('m2','p1',dia,'SAIDA','UTI','UTI','G','Gaze','Curativo','PCT',3,-3)
+        outro = ('m3','p2','02/12/2026 00:00:00','SAIDA','ENF','Enfermaria','L','Luva','EPI','CX',1,-1)
+        entrada = ('m4','p3',dia,'ENTRADA','','','L','Luva','EPI','CX',1,1)
+        self.assertEqual(self.backend.import_file(self.movimentos('inicial.csv',[luva,gaze]))[0], 'importado')
+        arquivo = self.movimentos('atualizado.csv',[luva,gaze,outro,entrada])
+        self.assertEqual(self.backend.import_file(arquivo)[0], 'importado')
+        self.assertEqual(self.backend.import_file(arquivo)[0], 'repetido')
+        with self.backend.dbopen() as con:
+            self.assertEqual(con.execute('SELECT COUNT(*) FROM movimentos_adao').fetchone()[0], 4)
+            totais = resumir_saidas(con,{})['totais']
+            self.assertEqual(totais, {'pedidos':2,'itens':3,'setores':2})
+            dados = resumir_saidas(con,{'setor':['UTI'],'de':['2026-12-01'],'ate':['2026-12-01']})
+            self.assertEqual(dados['totais'], {'pedidos':1,'itens':2,'setores':1})
+            self.assertEqual(dados['setores'][0]['volumes'], {'CX':1000,'PCT':3})
+            self.assertEqual(resumir_saidas(con,{'ate':['2026-11-30']})['totais']['pedidos'], 0)
+
+    def test_adao_rejeita_movimento_alterado_sem_aplicar_novas_linhas(self):
+        registro = ('z','p','01/12/2026 12:00:00','SAIDA','UTI','UTI','L','Luva','EPI','CX',1,-1)
+        self.backend.import_file(self.movimentos('inicial.csv',[registro]))
+        novo = ('a','p2',*registro[2:])
+        divergente = (*registro[:-2],2,-2)
+        with self.assertRaisesRegex(ValueError,'diverge'):
+            self.backend.import_file(self.movimentos('divergente.csv',[novo,divergente]))
+        with self.backend.dbopen() as con:
+            self.assertEqual(con.execute('SELECT COUNT(*) FROM movimentos_adao').fetchone()[0], 1)
+        self.assertEqual(self.import_count(), 1)
+
     def test_importacao_calcula_valores_e_seis_situacoes(self):
         status, _ = self.backend.import_file(self.example())
         self.assertEqual(status, 'importado')

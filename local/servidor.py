@@ -25,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from leitor_salux import parse_report
+from movimentos_adao import ESQUEMA, links_adao, novos_movimentos, resumir_saidas, validar_movimentos
 
 SOURCE_ROOT=Path(__file__).resolve().parent
 DATA_ROOT=Path(os.environ.get('HMAPN_DATA_DIR', str(SOURCE_ROOT.parent/'runtime'))).expanduser().resolve()
@@ -100,6 +101,7 @@ def initdb():
         );
         CREATE INDEX IF NOT EXISTS idx_estoque_material ON estoque(material);
         ''')
+        conn.executescript(ESQUEMA)
 
 def now():return dt.datetime.now().astimezone().isoformat(timespec='seconds')
 def numeric(x):
@@ -131,6 +133,8 @@ def event(conn,filename,status,message):
     conn.execute('INSERT INTO eventos(created_at,file_name,status,message) VALUES(?,?,?,?)',(now(),filename,status,message))
 
 def _recognized_rows(kind,entries):
+    if kind=='movimentos_adao':
+        return validar_movimentos(entries)
     if kind=='estoque':
         rows=[]
         for rec in entries:
@@ -187,12 +191,20 @@ def import_file(file):
     if kind=='estoque_auxiliar':
         note='ALERTA: nome CONSUMO, mas contém posição de estoque com consumo diário. Preservado à parte; não usado como consumo mensal nem como posição oficial.'
     with dbopen() as conn:
+        if kind=='movimentos_adao':
+            conn.execute('BEGIN IMMEDIATE')
         existing=conn.execute('SELECT id,filename FROM imports WHERE content_hash=? AND kind=?',(content_hash,kind)).fetchone()
         if existing:
             msg=f'Dados idênticos ao arquivo {existing["filename"]}; não duplicados.'
             if note: msg+=' '+note
             event(conn,file.name,'repetido',msg)
             return 'repetido',msg
+        if kind=='movimentos_adao':
+            rows=novos_movimentos(conn,rows)
+            if not rows:
+                msg='Todos os movimentos já constam no histórico da Planilha Adão.'
+                event(conn,file.name,'repetido',msg)
+                return 'repetido',msg
         # Preserva o original antes de confirmar a transação no banco.
         dest=ROOT/'ARQUIVOS_PROCESSADOS'/f'{filehash[:16]}_{file.name[:180]}'
         if not dest.exists() or hashlib.sha256(dest.read_bytes()).hexdigest()!=filehash:
@@ -210,9 +222,13 @@ def import_file(file):
         if kind in ('estoque','estoque_auxiliar'):
             conn.executemany('INSERT INTO estoque (import_id,estoque,material,descricao,grupo,grupo_compra,local,unidade,saldo,custo,cmd,curva_salux,fornecedor) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
                             [(import_id,*x) for x in rows])
-        else:
+        elif kind=='consumo_mensal':
             conn.executemany('INSERT INTO consumo_mensal(import_id,material,competencia,qtd) VALUES(?,?,?,?)',[(import_id,*x) for x in rows])
-        msg=f'Importado: {len(rows)} materiais.' if kind in ('estoque','estoque_auxiliar') else f'Importado: {len(rows)} registros mensais.'
+        else:
+            conn.executemany('INSERT INTO movimentos_adao VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',rows)
+        unidade={'estoque':'materiais','estoque_auxiliar':'materiais',
+                 'consumo_mensal':'registros mensais','movimentos_adao':'movimentos da Planilha Adão'}[kind]
+        msg=f'Importado: {len(rows)} {unidade}.'
         if note:msg+=' '+note
         event(conn,file.name,'importado',msg)
     # Backup diário consistente; falha no backup não desfaz uma importação já salva.
@@ -385,7 +401,7 @@ class Handler(BaseHTTPRequestHandler):
         if not 0<length<=MAX_FILE_BYTES:raise ValueError('Arquivo vazio ou acima de 25 MB.')
         filename=params.get('name',[''])[0]
         if not filename or len(filename)>180 or re.search(r'[<>:"/\\|?*\x00-\x1f]',filename) or filename.startswith(('.','~')):raise ValueError('Nome de arquivo inválido.')
-        if Path(filename).suffix.lower() not in ('.csv','.xlsx','.xls'):raise ValueError('Envie CSV, XLSX ou XLS do SALUX.')
+        if Path(filename).suffix.lower() not in ('.csv','.xlsx','.xls'):raise ValueError('Envie CSV, XLSX ou XLS do SALUX, ou o CSV da aba Movimentos.')
         self.connection.settimeout(30)
         raw=self.rfile.read(length)
         if len(raw)!=length:raise ValueError('Upload incompleto.')
@@ -424,13 +440,18 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=self.server.shutdown,daemon=True).start();return
             self._send(404,{'erro':'Rota não encontrada'});return
         if p.path=='/api/summary':self._send(200,build_summary());return
+        if p.path=='/api/saidas-setor':
+            with dbopen() as conn:
+                conn.execute('BEGIN')
+                dados=resumir_saidas(conn,urllib.parse.parse_qs(p.query))
+            self._send(200,{**dados,'links':links_adao(ROOT)});return
         if p.path=='/api/items':
             try:self._send(200,build_items(urllib.parse.parse_qs(p.query)))
             except ValueError:self._send(400,{'erro':'Filtro inválido'})
             return
-        if p.path=='/api/health':self._send(200,{'ok':True,'mode':'local','csrfToken':CSRF_TOKEN,'pasta':str(INPUT_DIR),'scan':STATE.copy(),'banco':'SQLite'});return
+        if p.path=='/api/health':self._send(200,{'ok':True,'mode':'local','csrfToken':CSRF_TOKEN,'pasta':str(INPUT_DIR),'scan':STATE.copy(),'banco':'SQLite','links':links_adao(ROOT)});return
         if p.path=='/api/export':self._send(200,export_csv(urllib.parse.parse_qs(p.query)),'text/csv; charset=utf-8','HMAPN-estoque-filtrado.csv');return
-        path={'/':'index.html','/index.html':'index.html','/app.css':'app.css','/app.js':'app.js','/api.js':'api.js','/demo-data.js':'demo-data.js','/examples/estoque-ficticio.csv':'examples/estoque-ficticio.csv'}.get(p.path)
+        path={'/':'index.html','/index.html':'index.html','/app.css':'app.css','/app.js':'app.js','/api.js':'api.js','/saidas-setor.js':'saidas-setor.js','/demo-data.js':'demo-data.js','/examples/estoque-ficticio.csv':'examples/estoque-ficticio.csv'}.get(p.path)
         mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.csv':'text/csv; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.webp':'image/webp','.ico':'image/x-icon','.woff':'font/woff','.woff2':'font/woff2'}
         if p.path.startswith('/assets/') and re.fullmatch(r'/assets/[A-Za-z0-9_./-]+',p.path):
             candidate=(STATIC/p.path.lstrip('/')).resolve()
