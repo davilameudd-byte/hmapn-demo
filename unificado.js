@@ -7,7 +7,7 @@ const grafo = graficos(numero);
 const hospedado = document.documentElement.dataset.hmapnHospedado === 'sim';
 const telas = {
   gestao:['Almoxarifado','Controle logístico'], saidas:['Distribuição','Consumo por setor'],
-  estoque:['Almoxarifado','Controle de materiais'], movimentar:['Operação','Entradas e saídas']
+  etiquetas:['Materiais','Gerador de etiquetas'], estoque:['Almoxarifado','Controle de materiais'], movimentar:['Operação','Entradas e saídas']
 };
 const capturar = h => { try { return sessionStorage.getItem(h); } catch (_) { return null; } };
 const gravar = (h,v) => { try { sessionStorage.setItem(h,v); } catch (_) {} };
@@ -143,6 +143,7 @@ function mostrar() {
   estoqueVisivel=a.estoque.filter(x=>dobrar(x.codigo+' '+x.descricao+' '+x.categoria).includes(buscaEstoque));
   selecionarPrimeiro($('material-estoque'),estoqueVisivel.map(x=>({codigo:String(x.codigo),nome:x.codigo+' · '+x.descricao})));
   indicadoresEstoque(estoqueVisivel);
+  if (pagina==='etiquetas') montarEtiqueta(a.estoque);
   const risco=estoqueVisivel.filter(x=>x.saldo<=0 || x.cobertura!=null)
     .map(x=>({nome:x.descricao,valor:x.saldo<=0?0:x.cobertura,codigo:x.codigo}))
     .sort((x,y)=>x.valor-y.valor).slice(0,8);
@@ -161,6 +162,7 @@ function mostrar() {
 }
 function navegar(nome) {
   pagina=nome;
+  if (nome==='etiquetas' && base) mostrar();
   const [trilha,titulo]=telas[nome];
   $('trilha').textContent=trilha;
   $('titulo').textContent=titulo;
@@ -414,3 +416,32 @@ if (hospedado) {
 }
 setInterval(()=>{if(!document.hidden && fonte) atualizar().catch(()=>{});},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden && fonte) atualizar().catch(()=>{});});
+
+function montarEtiqueta(estoque) {
+  const termo=dobrar($('busca-etiqueta').value);
+  const itens=estoque.filter(p=>dobrar(p.codigo+' '+p.descricao).includes(termo));
+  selecionarPrimeiro($('item-etiqueta'),itens.map(p=>({codigo:String(p.codigo),nome:p.codigo+' · '+p.descricao})));
+  const p=itens.find(x=>String(x.codigo)===$('item-etiqueta').value);
+  const folha=$('folha-etiqueta');
+  folha.replaceChildren();
+  $('imprimir-etiqueta').disabled=!p;
+  if (!p) {folha.textContent='Nenhum material encontrado.';return;}
+  const saida=base.movimentos.reduce((ultima,m)=>String(m.codigo)===String(p.codigo)&&m.tipo==='SAIDA'&&(!ultima||m.data>ultima.data)?m:ultima,null);
+  const etiqueta=elemento('article');
+  etiqueta.className='etiqueta-impressa';
+  etiqueta.append(elemento('small','HMAPN · Almoxarifado'),elemento('h2',p.descricao),elemento('strong',p.codigo+' · '+p.categoria));
+  const foto=fotosHmapn[String(p.codigo)];
+  if(foto){
+    const img=elemento('img');img.className='foto-material';img.alt='Foto de '+p.descricao;
+    img.src='https://raw.githubusercontent.com/davilameudd-byte/qrcode_hma/fe0633f47a042752e0e5971006d7d71165f14c5d/fotos/'+encodeURIComponent(foto);
+    img.onerror=()=>img.remove();etiqueta.append(img);
+  }
+  const u=unidade(p.unidade);
+  for(const linha of ['Saldo atual · '+numero(p.saldo)+' '+u,'CMD · '+numero(p.cmd)+' '+u+'/dia','CMM estimado · '+numero(p.cmm)+' '+u+'/30 dias','Saldo em dias · '+(p.cobertura==null?'Sem média':numero(p.cobertura)+' dias'),'Última saída · '+(saida?dataBR(saida.data.slice(0,10))+' '+saida.data.slice(11,16)+' · '+numero(saida.quantidade)+' '+unidade(saida.unidade)+' · '+saida.destino:'Sem registro'),'Período das médias · '+dataBR($('de').value)+' a '+dataBR($('ate').value)]) etiqueta.append(elemento('div',linha));
+  const qr=qrcode(0,'M');qr.addData(encodeURIComponent(String(p.codigo)));qr.make();
+  const imagem=elemento('img');imagem.src=qr.createDataURL(4,16);imagem.alt='QR do código do material';imagem.className='qr-material';etiqueta.append(imagem);
+  folha.append(etiqueta);
+}
+$('busca-etiqueta').oninput=mostrar;
+$('item-etiqueta').onchange=mostrar;
+$('imprimir-etiqueta').onclick=()=>window.print();

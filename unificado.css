@@ -126,3 +126,18 @@ dialog::backdrop { background:#0009; }
   .indicadores { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media(max-width:420px) { main { padding-inline:12px; background-attachment:scroll; } .topo { align-items:start; flex-wrap:wrap; } .filtros label:first-child { grid-column:1/-1; } .controles-material { grid-template-columns:1fr; } }
+
+#folha-etiqueta { margin:18px 0; }
+.etiqueta-impressa { position:relative; width:min(100%,110mm); min-height:56mm; background:white; color:#102536; padding:4mm 30mm 4mm 4mm; border:1px solid #777; font:12px/1.5 Arial,sans-serif; overflow-wrap:anywhere; }
+.etiqueta-impressa small {color:#36576a}
+.etiqueta-impressa h2 {font-size:17px}
+.qr-material,.foto-material { position:absolute;right:3mm;width:24mm;height:24mm;object-fit:contain; }
+.qr-material {bottom:2mm}.foto-material {top:2mm}
+@media print {
+ @page { margin:5mm }
+ body * {visibility:hidden}
+ #folha-etiqueta,#folha-etiqueta * {visibility:visible}
+ #folha-etiqueta {position:absolute;left:0;top:0;margin:0}
+ .estrutura,main,#app,#visao-etiquetas,#visao-etiquetas>.painel {display:block;position:static;background:white;border:0;box-shadow:none;padding:0;margin:0;min-height:0}
+ .lateral,.topo,#filtros,#status,#visao-etiquetas label,#visao-etiquetas button,#visao-etiquetas>.painel>h2 {display:none}
+}

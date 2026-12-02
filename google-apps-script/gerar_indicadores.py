@@ -20,6 +20,7 @@ def montar():
             .replace('<html lang="pt-BR">', '<html lang="pt-BR" data-hmapn-hospedado="sim">')
             .replace('name="hmapn-mode" content="demo"', 'name="hmapn-mode" content="drive"')
             .replace('<link rel="stylesheet" href="./unificado.css?v=2">', f"<style>\n{estilo}</style>")
+            .replace('<script src="./etiquetas.js?v=1"></script>', "<script>\n" + (ROOT / "etiquetas.js").read_text(encoding="utf-8") + "\n</script>")
             .replace('<script type="module" src="./unificado.js?v=2"></script>', f"<script>\n(() => {{\n{codigo}\n}})();\n</script>"))
 
 

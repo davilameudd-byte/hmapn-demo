@@ -18,6 +18,7 @@
         <button data-pagina="gestao" aria-current="page">Visão de gestão</button>
         <button data-pagina="saidas">Consumo por setor</button>
         <button data-pagina="estoque">Controle de materiais</button>
+        <button data-pagina="etiquetas">Gerador de etiquetas</button>
         <button data-pagina="movimentar">Entradas e saídas</button>
       </nav>
       <div class="conexao-lateral"><strong id="modo">Sem conexão</strong><small id="fonte">Google Planilhas</small></div>
@@ -88,6 +89,12 @@
             <button type="submit" class="primario">Cadastrar materiais</button>
           </form></details>
         </section>
+        <section id="visao-etiquetas" data-visao hidden>
+          <div class="painel"><h2>Etiqueta do material</h2>
+          <label>Buscar por código ou descrição<input type="search" id="busca-etiqueta"></label>
+          <label>Material<select id="item-etiqueta"></select></label>
+          <div id="folha-etiqueta"></div><button type="button" id="imprimir-etiqueta" class="primario">Imprimir etiqueta</button></div>
+        </section>
         <section id="visao-movimentar" data-visao hidden>
           <div class="dupla">
             <section class="painel">
@@ -115,6 +122,7 @@
       <div class="acoes"><button class="primario" type="submit">Conectar ao Google</button><button class="secundario" id="fechar-conexao" type="button">Cancelar</button></div>
     </form>
   </dialog>
+  <script src="./etiquetas.js?v=1"></script>
   <script type="module" src="./unificado.js?v=2"></script>
 </body>
 </html>
