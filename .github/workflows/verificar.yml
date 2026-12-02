@@ -25,7 +25,10 @@ jobs:
           node --check saidas-setor.js
           node --check demo-data.js
           node --check unificado.js
+          node --check graficos.js
           node --check conexao-drive.js
           node --check logistica.js
       - name: Conferir arquivos públicos
-        run: python tests/check_publication.py
+        run: |
+          python google-apps-script/gerar_indicadores.py --check
+          python tests/check_publication.py

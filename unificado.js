@@ -1,10 +1,13 @@
-import { antes, dobrar, hoje, lerGrade, medir, numero } from './logistica.js?v=1';
-import { ligarDrive, urlAceita } from './conexao-drive.js?v=1';
+import { antes, dobrar, hoje, lerGrade, medir, numero } from './logistica.js?v=2';
+import { graficos } from './graficos.js?v=2';
+import { driveDireto, urlAceita } from './conexao-drive.js?v=2';
 
 const $ = id => document.getElementById(id);
+const grafo = graficos(numero);
+const hospedado = document.documentElement.dataset.hmapnHospedado === 'sim';
 const telas = {
   gestao:['Almoxarifado','Controle logístico'], saidas:['Distribuição','Consumo por setor'],
-  estoque:['Materiais','Estoque e grade'], movimentar:['Operação','Entradas e saídas']
+  estoque:['Almoxarifado','Controle de materiais'], movimentar:['Operação','Entradas e saídas']
 };
 const capturar = h => { try { return sessionStorage.getItem(h); } catch (_) { return null; } };
 const gravar = (h,v) => { try { sessionStorage.setItem(h,v); } catch (_) {} };
@@ -52,40 +55,6 @@ function tabela(id,titulos,linhas) {
   destino.replaceChildren(table);
 }
 
-function desenharSerie(serie) {
-  const destino = $('serie');
-  destino.replaceChildren();
-  if (!serie.length) {
-    destino.append(elemento('p','Nenhum pedido neste período.'));
-    return;
-  }
-  const max = serie.reduce((n,x)=>Math.max(n,x.entradas,x.saidas),1);
-  const legenda = elemento('p','Verde: entradas · Azul: saídas');
-  legenda.className='nota legenda';
-  destino.append(legenda);
-  for (const x of serie) {
-    const linha = elemento('div');
-    linha.className='grafico-linha';
-    const periodo = x.grupo.length===7 ? x.grupo.slice(5)+'/'+x.grupo.slice(0,4) : dataBR(x.grupo);
-    linha.append(elemento('span',periodo));
-    const col = elemento('div');
-    for (const chave of ['entradas','saidas']) {
-      const faixa=elemento('div'), trilho=elemento('span'), barra=elemento('i');
-      faixa.className='grafico-faixa';
-      trilho.className='grafico-trilho';
-      barra.className=chave;
-      barra.style.width=(100*x[chave]/max)+'%';
-      trilho.append(barra);
-      const contagem=elemento('span',numero(x[chave]));
-      contagem.setAttribute('aria-label',x[chave]+' '+chave);
-      faixa.append(trilho,contagem);
-      col.append(faixa);
-    }
-    linha.append(col);
-    destino.append(linha);
-  }
-}
-
 function seletor(el, opcoes, padrao) {
   const valor = el.value;
   el.replaceChildren(new Option(padrao,''), ...opcoes.map(x=>new Option(x.nome,x.codigo)));
@@ -98,6 +67,39 @@ function pares(lo,hi) {
 function datasAutomaticas() {
   if (dias) { const atual=hoje(); pares(antes(atual,dias-1),atual); }
 }
+function selecionarPrimeiro(el, opcoes) {
+  const atual = el.value;
+  el.replaceChildren(...opcoes.map(x=>new Option(x.nome,x.codigo)));
+  if (!opcoes.length) el.replaceChildren(new Option('Sem materiais para este filtro',''));
+  if (opcoes.some(x=>x.codigo===atual)) el.value=atual;
+  el.disabled = opcoes.length === 0;
+}
+function indicadoresEstoque(itens) {
+  const p = itens.find(x=>String(x.codigo)===$('material-estoque').value);
+  const u = p && unidade(p.unidade);
+  grafo.metricas($('metricas-estoque'),p ? [
+    ['Saldo atual',p.saldo,u],
+    ['Saldo em dias',p.cobertura,'dias',p.cobertura==null?'Sem média de consumo':'Saldo ÷ CMD geral'],
+    ['CMD geral',p.cmd,u+'/dia'],
+    ['CMM estimado',p.cmm,u+'/mês']
+  ] : []);
+}
+function indicadoresConsumo(itens) {
+  const codigo = $('material-consumo').value;
+  const doMaterial = itens.filter(x=>String(x.codigo)===codigo);
+  selecionarPrimeiro($('material-setor'),[...new Map(doMaterial.map(x=>[
+    x.setorCodigo + '|' + x.unidade,{codigo:x.setorCodigo + '|' + x.unidade,nome:x.setor+' · '+unidade(x.unidade)}
+  ])).values()]);
+  const p = doMaterial.find(x=>x.setorCodigo+'|'+x.unidade===$('material-setor').value);
+  const u = p && unidade(p.unidade);
+  grafo.metricas($('metricas-consumo'),p ? [
+    ['Saída no período',p.total,u],
+    ['Pedidos',p.pedidos,''],
+    ['CMD do setor',p.cmd,u+'/dia'],
+    ['CMM estimado',p.cmm,u+'/mês']
+  ] : []);
+}
+let estoqueVisivel = [], consumoVisivel = [];
 function mostrar() {
   if (!base) return;
   const de=$('de').value, ate=$('ate').value, setor=$('setor-filtro').value;
@@ -108,20 +110,50 @@ function mostrar() {
   $('total-linhas').textContent=numero(a.linhas);
   $('total-setores').textContent=numero(a.setores.length);
   $('total-zerados').textContent=numero(a.zerados);
-  $('janela-analise').textContent=a.dias
+  const observacao=a.dias
     ? numero(a.dias)+' dias corridos observados, de '+dataBR(a.primeiro)+' a '+dataBR(a.ultimo)+'.'
     : 'Sem histórico no período selecionado para calcular as médias.';
-  desenharSerie(a.serie);
-  tabela('setores',['Setor','Pedidos','Linhas','Volumes'],a.setores.map(x=>[x.nome,x.pedidos,x.linhas,
-    x.volumes.map(([u,n])=>numero(n)+' '+u).join(' · ') || '—']));
+  $('janela-analise').textContent=observacao;
+  $('janela-estoque').textContent='Consumo geral do almoxarifado. '+observacao;
+  grafo.tendencia($('serie'),a.serie);
+  grafo.cobertura($('faixas'),a.estoque);
+  const setores = a.setores.map(x=>({nome:x.nome,valor:x.pedidos,codigo:x.codigo}));
+  grafo.ranking($('setores'),setores.slice(0,8),'',x=>{
+    $('setor-filtro').value=x.codigo;
+    navegar('saidas');
+    mostrar();
+    $('busca-consumo').focus();
+  });
+  grafo.ranking($('solicitados'),a.solicitados.slice(0,8).map(x=>({nome:x.descricao,valor:x.pedidos,codigo:x.codigo})),'',x=>{
+    $('busca-estoque').value='';
+    navegar('estoque');
+    mostrar();
+    $('material-estoque').value=x.codigo;
+    indicadoresEstoque(estoqueVisivel);
+    $('material-estoque').focus();
+  });
   const buscaConsumo=dobrar($('busca-consumo').value);
-  tabela('consumo',['Setor','Código','Material','Unidade','Pedidos','Saída acumulada','CMD','CMM estimado'],a.consumo
-    .filter(x=>dobrar(x.codigo+' '+x.descricao+' '+x.setor).includes(buscaConsumo))
+  consumoVisivel=a.consumo.filter(x=>dobrar(x.codigo+' '+x.descricao+' '+x.setor).includes(buscaConsumo));
+  selecionarPrimeiro($('material-consumo'),[...new Map(consumoVisivel.map(x=>[x.codigo,{codigo:String(x.codigo),nome:x.codigo+' · '+x.descricao}])).values()]);
+  indicadoresConsumo(consumoVisivel);
+  grafo.ranking($('ranking-consumo'),setores.slice(0,5));
+  tabela('consumo',['Setor','Código','Material','Unidade','Pedidos','Saída acumulada','CMD','CMM estimado'],consumoVisivel
     .map(x=>[x.setor,x.codigo,x.descricao,unidade(x.unidade),x.pedidos,x.total,numero(x.cmd),numero(x.cmm)]));
   const buscaEstoque=dobrar($('busca-estoque').value);
-  tabela('estoque',['Código','Material','Categoria','Unidade','Saldo','CMD geral','Cobertura em dias'],a.estoque
-    .filter(x=>dobrar(x.codigo+' '+x.descricao).includes(buscaEstoque))
-    .map(x=>[x.codigo,x.descricao,x.categoria,unidade(x.unidade),x.saldo,numero(x.cmd),numero(x.cobertura)]));
+  estoqueVisivel=a.estoque.filter(x=>dobrar(x.codigo+' '+x.descricao+' '+x.categoria).includes(buscaEstoque));
+  selecionarPrimeiro($('material-estoque'),estoqueVisivel.map(x=>({codigo:String(x.codigo),nome:x.codigo+' · '+x.descricao})));
+  indicadoresEstoque(estoqueVisivel);
+  const risco=estoqueVisivel.filter(x=>x.saldo<=0 || x.cobertura!=null)
+    .map(x=>({nome:x.descricao,valor:x.saldo<=0?0:x.cobertura,codigo:x.codigo}))
+    .sort((x,y)=>x.valor-y.valor).slice(0,8);
+  for (const x of risco) x.cor=x.valor<=0?'var(--vermelho)':x.valor<=7?'var(--ambar)':x.valor<=30?'var(--azul)':'var(--verde)';
+  grafo.ranking($('risco'),risco,' dias',x=>{
+    $('material-estoque').value=x.codigo;
+    indicadoresEstoque(estoqueVisivel);
+    $('material-estoque').focus();
+  });
+  tabela('estoque',['Código','Material','Categoria','Unidade','Saldo','CMD geral','CMM estimado','Saldo em dias'],estoqueVisivel
+    .map(x=>[x.codigo,x.descricao,x.categoria,unidade(x.unidade),x.saldo,numero(x.cmd),numero(x.cmm),numero(x.cobertura)]));
   tabela('movimentos',['Data e hora','Tipo','Setor','Material','Quantidade'],a.recentes.map(x=>[
     dataBR(x.data.slice(0,10))+' '+x.data.slice(11,16),x.tipo==='SAIDA'?'Saída':'Entrada',x.destino||'Almoxarifado',
     x.descricao,numero(x.quantidade)+' '+unidade(x.unidade)
@@ -193,7 +225,7 @@ async function atualizar() {
       seletor($('destino'),base.setores,'Selecione o setor');
       $('inicio').hidden=true;
       $('app').hidden=false;
-      $('abrir-conexao').textContent=rubrica==='demo'?'Conectar ao Google':'Configurar conexão';
+      $('abrir-conexao').hidden=hospedado;
       $('modo').textContent=rubrica==='demo'?'Demonstração':'Google Planilhas';
       $('fonte').textContent=rubrica==='demo'?'Dados fictícios':'Planilha Adão conectada';
       datasAutomaticas();
@@ -217,7 +249,11 @@ function criarExemplo() {
   const p=[
     {codigo:'D-101',descricao:'Luva de demonstração',categoria:'EPI',unidade:'CX',inicial:52,saldo:52},
     {codigo:'D-102',descricao:'Gaze de demonstração',categoria:'Curativos',unidade:'PCT',inicial:80,saldo:80},
-    {codigo:'D-103',descricao:'Máscara de demonstração',categoria:'EPI',unidade:'UN',inicial:120,saldo:120}
+    {codigo:'D-103',descricao:'Máscara de demonstração',categoria:'EPI',unidade:'UN',inicial:120,saldo:120},
+    {codigo:'D-104',descricao:'Esparadrapo de demonstração',categoria:'Curativos',unidade:'UN',inicial:20,saldo:20},
+    {codigo:'D-105',descricao:'Seringa de demonstração',categoria:'Assistencial',unidade:'CX',inicial:18,saldo:18},
+    {codigo:'D-106',descricao:'Atadura de demonstração',categoria:'Curativos',unidade:'PCT',inicial:40,saldo:40},
+    {codigo:'D-107',descricao:'Touca de demonstração',categoria:'EPI',unidade:'PCT',inicial:36,saldo:36}
   ];
   const setores=[{codigo:'A',nome:'Setor A'},{codigo:'B',nome:'Setor B'},{codigo:'C',nome:'Setor C'}];
   const movimentos=[], confirmados=new Map();
@@ -237,9 +273,14 @@ function criarExemplo() {
     confirmados.set(dados.id,resposta);
     return resposta;
   }
-  const exemplos=[['A','D-101',6,3],['B','D-102',9,2],['A','D-102',7,1],['C','D-103',22,0],['B','D-101',2,0]];
+  const exemplos=[
+    ['B','D-105',6,7],['A','D-101',10,6],['C','D-103',20,5],['A','D-104',20,4],
+    ['A','D-101',12,3],['A','D-105',7,3],['B','D-102',9,2],['A','D-102',7,1],
+    ['C','D-103',22,0],['B','D-101',4,0],['C','D-106',10,0]
+  ];
   exemplos.forEach(([setor,codigo,quantidade,dias],i)=>pedido({id:'DEMO-'+i,tipo:'SAIDA',setor,itens:[{codigo,quantidade}]},antes(hoje(),dias)));
   pedido({id:'DEMO-ENT',tipo:'ENTRADA',setor:'',itens:[{codigo:'D-103',quantidade:30}]},antes(hoje(),2));
+  pedido({id:'DEMO-ENT-2',tipo:'ENTRADA',setor:'',itens:[{codigo:'D-102',quantidade:16}]},antes(hoje(),5));
   return {
     fechar(){},
     async pedir(acao,dados) {
@@ -268,11 +309,18 @@ async function iniciar(nova, modo) {
   pendente=null;
   mensagem(modo==='demo'?'Carregando demonstração…':'Aguardando a conexão com o Google…');
   try { await atualizar(); }
-  catch (_) { if (modo!=='demo'&&!$('conexao').open) $('conexao').showModal(); }
+  catch (_) { if (!hospedado && modo!=='demo'&&!$('conexao').open) $('conexao').showModal(); }
 }
 function abrirConexao() {
   if (enviando || pendente) { mensagem('Conclua a confirmação do pedido antes de mudar de conexão.','erro');return; }
-  $('url-drive').value=capturar('hmapn-link-drive')||'';
+  if (hospedado) { atualizar().catch(()=>{});return; }
+  const guardado = capturar('hmapn-link-drive');
+  if (guardado && urlAceita(guardado)) {
+    location.assign(guardado+'?pagina=indicadores');
+    return;
+  }
+  $('url-drive').value='';
+  $('url-drive').setCustomValidity('');
   $('conexao').showModal();
 }
 
@@ -281,16 +329,11 @@ $('fechar-conexao').onclick=()=>$('conexao').close();
 $('conectar-form').onsubmit=evento=>{
   evento.preventDefault();
   const link=$('url-drive').value.trim();
-  try {
-    const nova=ligarDrive(link);
-    gravar('hmapn-link-drive',link);
-    $('conexao').close();
-    iniciar(nova,'drive');
-  } catch(erro) {
-    $('conexao').close();
-    mensagem(erro.message,'erro');
-  }
+  if (!urlAceita(link)) { $('url-drive').setCustomValidity('Use o link /exec do aplicativo HMAPN.'); $('url-drive').reportValidity(); return; }
+  gravar('hmapn-link-drive',link);
+  location.assign(link+'?pagina=indicadores');
 };
+$('url-drive').oninput=()=> $('url-drive').setCustomValidity('');
 $('abrir-exemplo').onclick=()=>iniciar(criarExemplo(),'demo');
 $('menu').onclick=evento=>{const botao=evento.target.closest('[data-pagina]');if (botao) navegar(botao.dataset.pagina);};
 $('filtros').onsubmit=evento=>{
@@ -302,6 +345,8 @@ $('setor-filtro').onchange=mostrar;
 for(const id of ['de','ate']) $(id).oninput=()=>{dias=0;};
 document.querySelectorAll('[data-dias]').forEach(btn=>btn.onclick=()=>{dias=Number(btn.dataset.dias);datasAutomaticas();mostrar();});
 for(const id of ['busca-consumo','busca-estoque']) $(id).oninput=mostrar;
+$('material-estoque').onchange=()=>indicadoresEstoque(estoqueVisivel);
+for (const id of ['material-consumo','material-setor']) $(id).onchange=()=>indicadoresConsumo(consumoVisivel);
 $('busca-produto').oninput=produtos;
 $('produto').onchange=exibirSaldo;
 $('destino').onchange=exibirCarrinho;
@@ -361,5 +406,11 @@ $('grade').onsubmit=async evento=>{
 
 datasAutomaticas();
 if(location.hash==='#saidas') navegar('saidas');
+if (hospedado) {
+  $('abrir-exemplo').hidden=true;
+  $('abrir-conexao').textContent='Atualizar dados';
+  $('conectar-inicio').textContent='Tentar novamente';
+  iniciar(driveDireto(), 'drive');
+}
 setInterval(()=>{if(!document.hidden && fonte) atualizar().catch(()=>{});},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden && fonte) atualizar().catch(()=>{});});

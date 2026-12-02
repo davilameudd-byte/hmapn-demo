@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>HMAPN | Controle logístico</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./unificado.css?v=1">
+  <link rel="stylesheet" href="./unificado.css?v=2">
 </head>
 <body>
   <a class="skip" href="#main">Ir para o conteúdo</a>
@@ -17,7 +17,7 @@
       <nav id="menu" aria-label="Módulos">
         <button data-pagina="gestao" aria-current="page">Visão de gestão</button>
         <button data-pagina="saidas">Consumo por setor</button>
-        <button data-pagina="estoque">Estoque e grade</button>
+        <button data-pagina="estoque">Controle de materiais</button>
         <button data-pagina="movimentar">Entradas e saídas</button>
       </nav>
       <div class="conexao-lateral"><strong id="modo">Sem conexão</strong><small id="fonte">Google Planilhas</small></div>
@@ -50,29 +50,43 @@
             <article class="painel alerta"><span>Materiais sem saldo</span><strong id="total-zerados">—</strong><small>Estoque geral</small></article>
           </div>
           <div class="dupla">
-            <section class="painel"><h2>Pedidos no período</h2><p>Entradas e saídas por dia ou mês.</p><div id="serie" class="rolagem"></div></section>
-            <section class="painel"><h2>Demanda por setor</h2><p>Pedidos, linhas de materiais e volumes por unidade.</p><div id="setores" class="rolagem"></div></section>
+            <section class="painel"><h2>Ritmo de movimentação</h2><p>Pedidos de entrada e saída por período.</p><div id="serie"></div></section>
+            <section class="painel"><h2>Demanda por setor</h2><p>Setores com mais pedidos de saída.</p><div id="setores" class="rolagem"></div></section>
           </div>
-          <section class="painel"><h2>Últimas movimentações</h2><div id="movimentos" class="rolagem"></div></section>
+          <div class="dupla">
+            <section class="painel"><h2>Cobertura do estoque</h2><p>Materiais por faixa de dias estimados.</p><div id="faixas"></div></section>
+            <section class="painel"><h2>Materiais mais solicitados</h2><p>Ranking por pedidos de saída no período.</p><div id="solicitados" class="rolagem"></div></section>
+          </div>
+          <details class="painel"><summary>Últimas movimentações</summary><div id="movimentos" class="rolagem"></div></details>
         </section>
         <section id="visao-saidas" data-visao hidden>
           <div class="painel"><h2>Consumo por setor</h2><p id="janela-analise"></p><p>Consumo calculado pelas saídas do almoxarifado. CMD é a média diária. CMM é a projeção do CMD para 30 dias.</p>
             <label class="busca">Buscar material<input id="busca-consumo" type="search" placeholder="Código, descrição ou setor"></label>
-            <div id="consumo" class="rolagem"></div>
+            <div id="ranking-consumo" class="rolagem"></div>
+            <div class="controles-material">
+              <label>Material<select id="material-consumo"></select></label>
+              <label>Setor do material<select id="material-setor"></select></label>
+            </div>
+            <div id="metricas-consumo" class="metricas-material"></div>
+            <details><summary>Detalhar consumo por material e setor</summary><div id="consumo" class="rolagem"></div></details>
           </div>
         </section>
         <section id="visao-estoque" data-visao hidden>
-          <div class="painel"><h2>Posição de estoque</h2><p>Saldo atual do almoxarifado e cobertura estimada pelo CMD geral do período.</p>
-            <label class="busca">Buscar material<input id="busca-estoque" type="search" placeholder="Código ou descrição"></label>
-            <div id="estoque" class="rolagem"></div>
+          <div class="dupla">
+            <section class="painel"><h2>Menor saldo em dias</h2><p>Materiais com menor cobertura estimada. Clique para ver os indicadores.</p><div id="risco" class="rolagem"></div></section>
+            <section class="painel"><h2>Indicadores do material</h2><p id="janela-estoque"></p>
+              <label class="busca">Buscar material<input id="busca-estoque" type="search" placeholder="Código, descrição ou categoria"></label>
+              <label>Material<select id="material-estoque"></select></label>
+              <div id="metricas-estoque" class="metricas-material"></div>
+            </section>
           </div>
-          <form class="painel" id="grade">
-            <h2>Importar grade de novos materiais</h2>
+          <details class="painel"><summary>Ver posição completa do estoque</summary><div id="estoque" class="rolagem"></div></details>
+          <details class="painel grade"><summary>Importar grade de novos materiais</summary><form id="grade">
             <p>Cole duas colunas da planilha, código e quantidade inicial. Para incluir detalhes, use também descrição, unidade e categoria.</p>
             <label for="grade-texto" class="sr">Código e quantidade inicial</label>
             <textarea id="grade-texto" required rows="5" placeholder="codigo;quantidade;descricao;unidade;categoria"></textarea>
             <button type="submit" class="primario">Cadastrar materiais</button>
-          </form>
+          </form></details>
         </section>
         <section id="visao-movimentar" data-visao hidden>
           <div class="dupla">
@@ -96,11 +110,11 @@
   <dialog id="conexao">
     <form id="conectar-form">
       <h2>Conectar à Planilha Adão</h2>
-      <p>Use o endereço de implantação do HMAPN no Google Apps Script. Entre com a conta autorizada e deixe a janela de conexão aberta.</p>
+      <p>Informe o endereço de implantação do HMAPN. O painel com a Planilha Adão abre nesta aba com sua conta Google.</p>
       <label>Endereço do aplicativo<input id="url-drive" type="url" required placeholder="https://script.google.com/macros/s/…/exec"></label>
       <div class="acoes"><button class="primario" type="submit">Conectar ao Google</button><button class="secundario" id="fechar-conexao" type="button">Cancelar</button></div>
     </form>
   </dialog>
-  <script type="module" src="./unificado.js?v=1"></script>
+  <script type="module" src="./unificado.js?v=2"></script>
 </body>
 </html>

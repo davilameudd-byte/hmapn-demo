@@ -19,7 +19,7 @@ export function medir(base, {de, ate, setor}, dataAtual = hoje()) {
   const primeiro = inicio && inicio > de ? inicio : de;
   const ultimo = ate < dataAtual ? ate : dataAtual;
   const dias = inicio && primeiro <= ultimo ? Math.round((diaMs(ultimo) - diaMs(primeiro)) / DIA) + 1 : 0;
-  const porSetor = new Map(), consumo = new Map(), usoGeral = new Map();
+  const porSetor = new Map(), consumo = new Map(), usoGeral = new Map(), solicitados = new Map();
   const entradas = new Set(), saidas = new Set(), serie = new Map();
   const pedidosSerie = new Set(), recentes = [];
   let linhas = 0;
@@ -45,13 +45,16 @@ export function medir(base, {de, ate, setor}, dataAtual = hoje()) {
     }
     linhas++;
     saidas.add(m.pedido);
+    const material = solicitados.get(m.codigo) || {codigo:m.codigo, descricao:m.descricao, pedidos:new Set()};
+    material.pedidos.add(m.pedido);
+    solicitados.set(m.codigo, material);
     if (!porSetor.has(m.setor)) porSetor.set(m.setor, {codigo:m.setor, nome:m.destino, pedidos:new Set(), linhas:0, volumes:new Map()});
     const s = porSetor.get(m.setor);
     s.pedidos.add(m.pedido);
     s.linhas++;
     if (m.unidade && m.unidade !== 'SEM_UNIDADE') s.volumes.set(m.unidade,(s.volumes.get(m.unidade)||0)+m.quantidade);
     const chave = JSON.stringify([m.setor,m.codigo,m.unidade]);
-    if (!consumo.has(chave)) consumo.set(chave, {codigo:m.codigo, descricao:m.descricao, unidade:m.unidade, setor:m.destino, pedidos:new Set(), total:0});
+    if (!consumo.has(chave)) consumo.set(chave, {codigo:m.codigo, descricao:m.descricao, unidade:m.unidade, setor:m.destino, setorCodigo:m.setor, pedidos:new Set(), total:0});
     const item = consumo.get(chave);
     item.total += m.quantidade;
     item.pedidos.add(m.pedido);
@@ -59,11 +62,12 @@ export function medir(base, {de, ate, setor}, dataAtual = hoje()) {
   const estoque = base.produtos.map(p=>{
     const total = usoGeral.get(JSON.stringify([p.codigo,p.unidade])) || 0;
     const cmd = dias ? total/dias : null;
-    return {...p,cmd,cobertura:cmd>0 ? p.saldo/cmd : null};
+    return {...p,cmd,cmm:cmd == null ? null : cmd*30,cobertura:cmd>0 ? p.saldo/cmd : null};
   });
   return {
     dias, primeiro, ultimo, entradas:entradas.size, saidas:saidas.size, linhas,
     zerados:estoque.filter(p=>p.saldo<=0).length, estoque,
+    solicitados:[...solicitados.values()].map(p=>({...p,pedidos:p.pedidos.size})).sort((a,b)=>b.pedidos-a.pedidos || a.descricao.localeCompare(b.descricao,'pt-BR')),
     setores:[...porSetor.values()].map(s=>({...s,pedidos:s.pedidos.size,volumes:[...s.volumes]})).sort((a,b)=>b.pedidos-a.pedidos),
     consumo:[...consumo.values()].map(x=>({...x,pedidos:x.pedidos.size,cmd:dias?x.total/dias:null,cmm:dias?x.total/dias*30:null})).sort((a,b)=>b.pedidos-a.pedidos || a.descricao.localeCompare(b.descricao,'pt-BR')),
     serie:[...serie.values()].sort((a,b)=>a.grupo.localeCompare(b.grupo)),
