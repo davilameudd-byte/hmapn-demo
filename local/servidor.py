@@ -451,7 +451,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if p.path=='/api/health':self._send(200,{'ok':True,'mode':'local','csrfToken':CSRF_TOKEN,'pasta':str(INPUT_DIR),'scan':STATE.copy(),'banco':'SQLite','links':links_adao(ROOT)});return
         if p.path=='/api/export':self._send(200,export_csv(urllib.parse.parse_qs(p.query)),'text/csv; charset=utf-8','HMAPN-estoque-filtrado.csv');return
-        path={'/':'index.html','/index.html':'index.html','/app.css':'app.css','/app.js':'app.js','/api.js':'api.js','/saidas-setor.js':'saidas-setor.js','/demo-data.js':'demo-data.js','/examples/estoque-ficticio.csv':'examples/estoque-ficticio.csv'}.get(p.path)
+        path={'/':'local/painel-legado.html','/index.html':'local/painel-legado.html','/app.css':'app.css','/app.js':'app.js','/api.js':'api.js','/saidas-setor.js':'saidas-setor.js','/demo-data.js':'demo-data.js','/examples/estoque-ficticio.csv':'examples/estoque-ficticio.csv'}.get(p.path)
         mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.csv':'text/csv; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.webp':'image/webp','.ico':'image/x-icon','.woff':'font/woff','.woff2':'font/woff2'}
         if p.path.startswith('/assets/') and re.fullmatch(r'/assets/[A-Za-z0-9_./-]+',p.path):
             candidate=(STATIC/p.path.lstrip('/')).resolve()
@@ -460,7 +460,7 @@ class Handler(BaseHTTPRequestHandler):
             full=(STATIC/path).resolve()
             if full.is_relative_to(STATIC) and full.is_file():
                 content=full.read_bytes()
-                if full.name=='index.html':
+                if full.name=='painel-legado.html':
                     content=content.replace(b'<meta name="hmapn-mode" content="demo">',b'<meta name="hmapn-mode" content="local">')
                     content=content.replace(b'<meta name="hmapn-token" content="">',('<meta name="hmapn-token" content="'+CSRF_TOKEN+'">').encode())
                 self._send(200,content,mime[full.suffix.lower()]);return

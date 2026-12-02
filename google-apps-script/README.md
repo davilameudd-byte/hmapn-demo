@@ -2,6 +2,12 @@
 
 Piloto em Google Sheets e Apps Script com oito produtos fictícios, cinco setores e quantidades em unidades inteiras da embalagem cadastrada.
 
+## HMAPN no GitHub Pages
+
+O site unificado usa uma janela de conexão do Google para operar a planilha privada. No projeto, instale também `Conexao.gs` e `AutorizarGitHub.html` antes de implantar. Mantenha **Somente eu** enquanto a operação for de uma única conta. A origem do site fica em `AutorizarGitHub.html` e deve ser a origem HTTPS do seu GitHub Pages.
+
+No site, clique em **Conectar ao Google**, use a URL `/exec` da implantação e entre com a conta autorizada. A janela deve ficar aberta durante a consulta e o lançamento. O código público contém exemplos fictícios e o endereço da planilha fica no projeto privado.
+
 ## Como usar
 
 - **Entrada:** abra Entrada, busque o produto, informe a quantidade e clique em Adicionar. Confira o carrinho e confirme a entrada.

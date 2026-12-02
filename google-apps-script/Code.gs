@@ -108,6 +108,7 @@ function configurarHmapn() {
 
 function doGet(evento) {
   baseId_();
+  if (evento?.parameter?.pagina === 'conectar') return paginaConexao_(evento.parameter.chave);
   const indicadores = evento?.parameter?.pagina === 'indicadores';
   const pagina = HtmlService.createTemplateFromFile(indicadores ? 'Indicadores' : 'Painel');
   pagina.appUrl = ScriptApp.getService().getUrl();

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="hmapn-mode" content="demo">
+  <meta name="description" content="Painel HMAPN de estoque, cobertura e importação de relatórios. Demonstração com dados fictícios e operação local gratuita.">
+  <title>HMAPN | Central de Inteligência Logística</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./app.css?v=3">
+</head>
+<body>
+<a class="skip-link" href="#main">Ir para o conteúdo</a>
+<div class="app-shell">
+  <aside class="sidebar" aria-label="Navegação">
+    <div class="brand"><div class="brand-icon"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M14 3h4v11h11v4H18v11h-4V18H3v-4h11z" fill="currentColor"/></svg></div><div><strong>HMAPN</strong><span>LOGÍSTICA HOSPITALAR</span></div></div>
+    <div class="aside-caption">CENTRAL DE CONTROLE</div>
+    <nav class="menu" aria-label="Módulos do painel">
+      <button class="nav-item active" data-tab="geral" aria-current="page"><span class="nav-icon" aria-hidden="true">◫</span><span>Visão geral</span></button>
+      <button class="nav-item" data-tab="materiais"><span class="nav-icon" aria-hidden="true">▦</span><span>Materiais</span></button>
+      <button class="nav-item" data-tab="historico"><span class="nav-icon" aria-hidden="true">⌁</span><span>Série histórica</span></button>
+      <button class="nav-item" data-tab="saidas" hidden><span class="nav-icon" aria-hidden="true">↗</span><span>Saídas por setor</span></button>
+      <button class="nav-item" data-tab="arquivos"><span class="nav-icon" aria-hidden="true">☷</span><span>Importações</span></button>
+      <button class="nav-item" data-tab="conexoes"><span class="nav-icon" aria-hidden="true">⌘</span><span>Conexões</span></button>
+    </nav>
+    <div class="sidebar-bottom"><div class="aside-caption">FONTE DOS DADOS</div><div class="origin-box"><span class="status-dot"></span><span><strong id="origin-title">Demonstração</strong><small id="origin-detail">Dados fictícios</small></span></div><p class="origin-foot" id="origin-note">Explore o painel com exemplos. Nenhum arquivo do hospital é consultado nesta página.</p><div class="sidebar-version">HMAPN · versão 2.0</div></div>
+  </aside>
+  <main class="main-content" id="main" tabindex="-1">
+    <header class="header"><div class="breadcrumb"><span>HMAPN</span><span>/</span><span id="breadcrumb-current">VISÃO EXECUTIVA</span></div><div class="header-right"><span class="network-badge" id="mode-badge">DEMONSTRAÇÃO</span><div class="avatar" aria-hidden="true">H</div></div></header>
+    <div class="content-area">
+      <section class="page-heading"><div><div class="kicker">ALMOXARIFADO · GESTÃO DE SUPRIMENTOS</div><h1 id="page-title">Central de Inteligência Logística<span class="title-period">.</span></h1><p class="subtitle" id="page-subtitle">Estoque, cobertura e prioridades para acompanhar a operação.</p></div><div class="header-actions"><button id="rescan" class="primary-action">Atualizar painel</button></div></section>
+      <div id="mode-note" class="mode-note">Demonstração com dados fictícios. Sem conexão com o SALUX.</div>
+      <div id="message" class="message" hidden role="status" aria-live="polite"></div>
+      <div class="source-strip"><div class="source-left"><div class="live-pill"><span class="live-ring"></span><span id="status-source">CARREGANDO</span></div><span class="source-divider"></span><span id="latest-file">Aguardando a consulta</span></div><div class="source-right">Posição: <strong id="last-update">—</strong><span class="source-divider"></span><span id="scan-label">Consulta:</span> <strong id="scan-time">—</strong></div></div>
+      <section class="tab-section active" id="tab-geral" aria-label="Visão geral">
+        <div class="cards-grid">
+          <div class="metric-card accent-cyan"><div class="metric-title">Valor do estoque</div><strong id="metric-valor">—</strong><span class="metric-detail">Saldos positivos × custo médio</span></div>
+          <div class="metric-card accent-blue"><div class="metric-title">Materiais</div><strong id="metric-itens">—</strong><span class="metric-detail">Itens da posição atual</span></div>
+          <div class="metric-card accent-red"><div class="metric-title">Estoque zerado</div><strong id="metric-zerados">—</strong><span class="metric-detail">Saldo igual ou abaixo de zero</span></div>
+          <div class="metric-card accent-orange"><div class="metric-title">Críticos</div><strong id="metric-criticos">—</strong><span class="metric-detail">Até 7 dias de cobertura</span></div>
+          <div class="metric-card accent-yellow"><div class="metric-title">Em atenção</div><strong id="metric-atencao">—</strong><span class="metric-detail">Acima de 7 e até 30 dias</span></div>
+          <div class="metric-card accent-green"><div class="metric-title">Consumo est. / mês</div><strong id="metric-consumo">—</strong><span class="metric-detail">CMD × 30 × custo médio</span></div>
+        </div>
+        <div class="analytics-grid">
+          <div class="panel panel-chart"><div class="panel-head"><div><div class="panel-kicker">EVOLUÇÃO FINANCEIRA</div><h2>Histórico do valor em estoque</h2><p>Comparativo entre posições importadas</p></div><span class="tag tag-muted" id="history-count">0 coletas</span></div><div id="trend-chart" class="trend-chart empty-graph"><div class="empty-graph-caption">Aguardando a primeira posição.</div></div></div>
+          <div class="panel panel-status"><div class="panel-head"><div><div class="panel-kicker">VISÃO DE RISCO</div><h2>Situação dos materiais</h2><p>Distribuição pela cobertura de estoque</p></div></div><div class="status-body"><div class="donut-wrap"><svg viewBox="0 0 140 140" id="donut-chart" role="img" aria-label="Distribuição dos materiais por situação"></svg><div class="donut-center"><strong id="donut-total">—</strong><small>ITENS</small></div></div><div class="status-legend" id="status-legend"></div></div><p class="panel-note" id="risk-note">Críticos têm saldo positivo e até 7 dias de cobertura. Zerados são mostrados separadamente.</p></div>
+        </div>
+        <div class="lower-grid">
+          <div class="panel panel-list"><div class="panel-head"><div><div class="panel-kicker">PRIORIZAÇÃO</div><h2>Materiais que exigem atenção</h2><p>Ordenados por criticidade e menor cobertura</p></div><button class="text-link" data-go="materiais">Ver materiais</button></div><div class="table-outer" role="region" aria-label="Materiais prioritários" tabindex="0"><table><thead><tr><th scope="col">MATERIAL</th><th scope="col">SALDO</th><th scope="col">CMD</th><th scope="col">COBERTURA</th><th scope="col">STATUS</th></tr></thead><tbody id="priority-rows"><tr><td colspan="5" class="table-empty">Carregando dados…</td></tr></tbody></table></div></div>
+          <div class="panel panel-groups"><div class="panel-head"><div><div class="panel-kicker">DISTRIBUIÇÃO FINANCEIRA</div><h2>Estoque por grupo</h2><p>Maiores grupos por valor armazenado</p></div></div><div id="groups-content" class="groups-content"></div></div>
+        </div>
+        <p class="disclaimer"><strong>Como ler os indicadores:</strong> CMD é o consumo médio diário informado no relatório. O valor mensal usa CMD × 30 e é uma estimativa. Distribuição ao setor não comprova consumo no paciente. A cobertura não considera pedidos de compra ainda não recebidos.</p>
+      </section>
+      <section class="tab-section" id="tab-materiais" aria-label="Materiais"><div class="panel material-panel">
+        <div class="panel-head"><div><div class="panel-kicker">ESTOQUE DETALHADO</div><h2>Consulta de materiais</h2><p>Pesquise pelo código, descrição ou grupo.</p></div><button class="secondary-action" id="export">Exportar CSV</button></div>
+        <div class="filters"><label class="search-field"><span class="sr-only">Buscar material ou código</span><input id="search" type="search" placeholder="Buscar material ou código…"></label><select id="status-filter" aria-label="Filtrar por situação"><option value="todos">Todas as situações</option><option value="zerado">Zerados</option><option value="critico">Críticos</option><option value="atencao">Atenção</option><option value="normal">Normal</option><option value="excesso">Excesso</option><option value="sem_consumo">Sem consumo</option></select><select id="group-filter" aria-label="Filtrar por grupo"><option value="">Todos os grupos</option></select><button id="clear-filters" class="secondary-action">Limpar</button></div>
+        <div class="table-outer" role="region" aria-label="Consulta de estoque" tabindex="0"><table><thead><tr><th scope="col">CÓDIGO</th><th scope="col">MATERIAL / UNIDADE</th><th scope="col">SALDO</th><th scope="col">CMD</th><th scope="col">EST. CMM*</th><th scope="col">COBERTURA</th><th scope="col">VALOR ESTOQUE</th><th scope="col">STATUS</th></tr></thead><tbody id="material-rows"><tr><td colspan="8" class="table-empty">Carregando dados…</td></tr></tbody></table></div>
+        <div class="pagination"><span id="materials-count" aria-live="polite">0 itens</span><div><button id="previous-page" class="secondary-action" disabled>Anterior</button><button id="next-page" class="secondary-action" disabled>Próxima</button></div></div><p class="panel-note">* Estimativa de consumo médio mensal = CMD × 30. Quantidades mantêm a unidade de cada material. O CSV inclui todos os resultados dos filtros.</p>
+      </div></section>
+      <section class="tab-section" id="tab-historico" aria-label="Série histórica"><div class="panel"><div class="panel-head"><div><div class="panel-kicker">INTELIGÊNCIA HISTÓRICA</div><h2>Evolução das posições</h2><p>Posições preservadas para comparar o estoque ao longo do tempo.</p></div></div><div id="history-chart-large" class="trend-chart large-graph"></div><div class="table-outer" role="region" aria-label="Histórico de posições" tabindex="0"><table><thead><tr><th scope="col">DATA DO ARQUIVO</th><th scope="col">RELATÓRIO</th><th scope="col">ITENS</th><th scope="col">VALOR</th><th scope="col">ZERADOS</th><th scope="col">CRÍTICOS</th></tr></thead><tbody id="history-rows"></tbody></table></div><p class="panel-note">A data vem da modificação do arquivo, não de um carimbo confirmado do SALUX. No envio pelo navegador, a data é a do recebimento. O histórico depende das posições importadas.</p></div></section>
+      <section class="tab-section" id="tab-saidas" aria-label="Saídas por setor">
+        <div class="panel saidas-filtros">
+          <form id="saidas-filtros" class="filters">
+            <label>Setor<select id="saidas-setor" name="setor"><option value="">Todos os setores</option></select></label>
+            <label>Data inicial<input name="de" type="date"></label>
+            <label>Data final<input name="ate" type="date"></label>
+            <button class="secondary-action" type="submit">Filtrar</button>
+          </form>
+          <div class="saidas-acoes">
+            <a id="saidas-registro" class="primary-action" target="_blank" rel="noopener noreferrer" hidden>Registrar no Google</a>
+            <a id="saidas-vivo" class="secondary-action" target="_blank" rel="noopener noreferrer" hidden>Ver números ao vivo</a>
+            <a id="saidas-csv" class="secondary-action" target="_blank" rel="noopener noreferrer" hidden>Baixar movimentos</a>
+            <button data-go="arquivos" type="button" class="secondary-action">Importar CSV</button>
+          </div>
+          <p class="panel-note" id="saidas-status" role="status">Aguardando consulta à base local.</p>
+        </div>
+        <div class="cards-grid saidas-cards">
+          <article class="metric-card accent-cyan"><span class="metric-title">Pedidos de saída</span><strong id="saidas-pedidos">—</strong></article>
+          <article class="metric-card accent-blue"><span class="metric-title">Linhas de materiais</span><strong id="saidas-itens">—</strong></article>
+          <article class="metric-card accent-green"><span class="metric-title">Setores atendidos</span><strong id="saidas-atendidos">—</strong></article>
+        </div>
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head"><div><h2>Saídas por setor</h2><p>Volumes por unidade e número de pedidos atendidos.</p></div></div>
+            <div class="table-outer" role="region" aria-label="Totais por setor" tabindex="0"><table>
+              <thead><tr><th scope="col">SETOR</th><th scope="col">PEDIDOS</th><th scope="col">LINHAS</th><th scope="col">VOLUMES</th></tr></thead>
+              <tbody id="saidas-totais-setor"></tbody>
+            </table></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><h2>Materiais mais solicitados</h2><p>Até 100 resultados, ordenados pelo número de pedidos.</p></div></div>
+            <div class="table-outer" role="region" aria-label="Materiais de saída" tabindex="0"><table>
+              <thead><tr><th scope="col">MATERIAL</th><th scope="col">PEDIDOS</th><th scope="col">QUANTIDADE</th></tr></thead>
+              <tbody id="saidas-totais-material"></tbody>
+            </table></div>
+          </div>
+        </div>
+      </section>
+      <section class="tab-section" id="tab-arquivos" aria-label="Importações">
+        <p id="relatorios-drive" hidden><a class="secondary-action" target="_blank" rel="noopener noreferrer">Abrir pasta de relatórios no Drive</a></p>
+        <div class="two-col">
+          <div class="panel"><div class="panel-head"><div><div class="panel-kicker">ENTRADA DE RELATÓRIOS</div><h2 id="import-title">Importação local</h2><p id="import-description">Relatórios XLS, XLSX ou CSV no formato esperado.</p></div></div><div id="folder-path" class="folder-box">—</div><p class="instruction" id="import-instruction">Na versão local, a pasta é monitorada automaticamente e os arquivos recebidos alimentam os indicadores.</p><div id="upload-area" class="upload-area" hidden><label class="upload-label" for="upload">Selecionar relatório</label><input id="upload" type="file" accept=".csv,.xls,.xlsx"><p>Até 25 MB. Confira o relatório antes de importar. Dados incompletos ou incompatíveis são rejeitados.</p></div><div id="demo-download" class="upload-area"><a class="secondary-action" href="./examples/estoque-ficticio.csv" download>Baixar CSV de exemplo</a><p>Use este arquivo fictício para testar a versão local.</p></div><div class="info-block"><strong>Integração por arquivo</strong><span>A exportação no SALUX continua manual. A API direta do hospital não está configurada.</span></div></div>
+          <div class="panel"><div class="panel-head"><div><div class="panel-kicker">CONTROLE DE QUALIDADE</div><h2>Estado do importador</h2><p id="health-caption">Exemplo do acompanhamento de coletas.</p></div></div><div class="health-rows"><div><span>Última verificação</span><strong id="health-last">—</strong></div><div><span>Arquivos encontrados</span><strong id="health-files">—</strong></div><div><span>Coletas válidas</span><strong id="health-imports">—</strong></div><div><span>Falha de monitoramento</span><strong id="health-error">—</strong></div></div></div>
+        </div>
+        <div class="panel logs-panel"><div class="panel-head"><div><div class="panel-kicker">ACOMPANHAMENTO</div><h2>Registro de importações</h2><p id="events-caption">Eventos fictícios para demonstrar o fluxo.</p></div></div><div class="table-outer" role="region" aria-label="Eventos de importação" tabindex="0"><table><thead><tr><th scope="col">DATA / HORA</th><th scope="col">ARQUIVO</th><th scope="col">RESULTADO</th><th scope="col">DETALHE</th></tr></thead><tbody id="events-rows"></tbody></table></div></div>
+      </section>
+      <section class="tab-section" id="tab-conexoes" aria-label="Conexões">
+        <div class="connection-grid">
+          <article class="panel connection-card"><div class="panel-kicker">PAINEL</div><h2>Navegador</h2><span class="connection-state" id="connection-browser">Demonstração</span><p id="connection-browser-note">Filtros, indicadores e gráficos funcionam com exemplos armazenados no site.</p></article>
+          <article class="panel connection-card"><div class="panel-kicker">DADOS</div><h2>Banco local</h2><span class="connection-state neutral" id="connection-db">Não utilizado</span><p id="connection-db-note">A página pública não acessa o banco do hospital.</p></article>
+          <article class="panel connection-card"><div class="panel-kicker">RELATÓRIOS</div><h2>Arquivos do SALUX</h2><span class="connection-state neutral" id="connection-files">Exemplo fictício</span><p id="connection-files-note">Na versão local, XLS, XLSX e CSV conectam relatórios ao painel.</p></article>
+          <article class="panel connection-card"><div class="panel-kicker">SISTEMA HOSPITALAR</div><h2>API direta</h2><span class="connection-state neutral">Não configurada</span><p>Depende de um endpoint e acesso liberados pela TI e pelo fornecedor. Nenhum acesso direto ao SALUX é realizado.</p></article>
+        </div>
+        <div class="panel connection-guide"><h2>Do relatório ao indicador</h2><ol><li>Exporte uma posição no SALUX.</li><li>Salve o arquivo na pasta monitorada ou envie pela versão local.</li><li>Confira a importação e acompanhe saldo, cobertura e histórico.</li></ol><p>Python e SQLite fazem o processamento no computador. O código não exige assinatura de serviços. A demonstração pública usa somente dados fictícios.</p><a class="text-link" href="https://github.com/davilameudd-byte/hmapn-demo" target="_blank" rel="noopener noreferrer">Código e instruções no GitHub</a></div>
+      </section>
+      <footer>HMAPN · Controle logístico <span>·</span> <span id="footer-mode">Demonstração com dados fictícios</span></footer>
+    </div>
+  </main>
+</div>
+<script src="./demo-data.js"></script><script src="./api.js?v=3"></script><script src="./saidas-setor.js?v=3"></script><script src="./app.js?v=3"></script>
+</body>
+</html>
