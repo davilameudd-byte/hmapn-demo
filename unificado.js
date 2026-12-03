@@ -1,6 +1,7 @@
 import { antes, dobrar, hoje, lerGrade, medir, numero } from './logistica.js?v=2';
 import { graficos } from './graficos.js?v=2';
 import { driveDireto, urlAceita } from './conexao-drive.js?v=2';
+import { entrarWeb, materialAposLogin, recuperarAcessoWeb, sairWeb, usaLoginWeb } from './acesso-web.js?v=1';
 
 const $ = id => document.getElementById(id);
 const grafo = graficos(numero);
@@ -175,6 +176,7 @@ function mostrar() {
 
 }
 function navegar(nome) {
+  if (fonte?.perfil === 'colaborador' && nome !== 'movimentar') return;
   document.body.classList.remove('leitura-qr');
   pagina=nome;
   if (nome==='etiquetas' && base) mostrar();
@@ -332,6 +334,12 @@ async function iniciar(nova, modo) {
   geracao++;
   consulta=null;
   fonte=nova;
+  for (const botao of $('menu').querySelectorAll('[data-pagina]')) {
+    botao.hidden = nova.perfil === 'colaborador' && botao.dataset.pagina !== 'movimentar';
+  }
+  $('abrir-exemplo').hidden = hospedado || Boolean(nova.perfil);
+  $('sair-web').hidden = !nova.perfil;
+  if (nova.perfil === 'colaborador') navegar('movimentar');
   rubrica=modo;
   base=null;
   $('app').hidden=true;
@@ -342,11 +350,16 @@ async function iniciar(nova, modo) {
   pendente=null;
   mensagem(modo==='demo'?'Carregando demonstração…':'Aguardando a conexão com o Google…');
   try { await atualizar(); }
-  catch (_) { if (!hospedado && modo!=='demo'&&!$('conexao').open) $('conexao').showModal(); }
+  catch (_) { if (!hospedado && modo!=='demo'&&!nova.perfil&&!$('conexao').open) $('conexao').showModal(); }
 }
 function abrirConexao() {
   if (enviando || pendente) { mensagem('Conclua a confirmação do pedido antes de mudar de conexão.','erro');return; }
   if (hospedado) { atualizar().catch(()=>{});return; }
+  if (usaLoginWeb()) {
+    if (fonte?.perfil) atualizar().catch(()=>{});
+    else entrarWeb().catch(erro=>mensagem(erro.message,'erro'));
+    return;
+  }
   const guardado = capturar('hmapn-link-drive');
   if (guardado && urlAceita(guardado)) {
     location.assign(guardado+'?pagina=indicadores');
@@ -368,6 +381,10 @@ $('conectar-form').onsubmit=evento=>{
 };
 $('url-drive').oninput=()=> $('url-drive').setCustomValidity('');
 $('abrir-exemplo').onclick=()=>iniciar(criarExemplo(),'demo');
+$('sair-web').onclick=()=>{
+  if (enviando || pendente) { mensagem('Conclua a confirmação do pedido antes de sair.','erro');return; }
+  sairWeb().catch(erro=>mensagem(erro.message,'erro'));
+};
 $('menu').onclick=evento=>{const botao=evento.target.closest('[data-pagina]');if (botao) navegar(botao.dataset.pagina);};
 $('filtros').onsubmit=evento=>{
   evento.preventDefault();
@@ -444,6 +461,13 @@ if (hospedado) {
   $('abrir-conexao').textContent='Atualizar dados';
   $('conectar-inicio').textContent='Tentar novamente';
   iniciar(driveDireto(), 'drive');
+} else if (usaLoginWeb()) {
+  recuperarAcessoWeb().then(async acesso=>{
+    if (!acesso) return;
+    await iniciar(acesso, 'web');
+    const material = materialAposLogin();
+    if (base && acesso.perfil === 'gestor' && material) abrirFicha(material);
+  }).catch(erro=>mensagem(erro.message,'erro'));
 }
 setInterval(()=>{if(!document.hidden && fonte) atualizar().catch(()=>{});},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden && fonte) atualizar().catch(()=>{});});
@@ -529,4 +553,4 @@ function abrirFicha(codigo) {
   $('ficha-et').scrollIntoView({block:'center'});
 }
 if(hospedado) google.script.url.getLocation(loc=>abrirFicha(loc.parameter.cod));
-else abrirFicha(new URLSearchParams(location.search).get('cod'));
+else if(!usaLoginWeb()) abrirFicha(new URLSearchParams(location.search).get('cod'));

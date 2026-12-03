@@ -187,7 +187,10 @@ dialog::backdrop { background:#0009; }
     <main id="main">
       <header class="topo">
         <div><p id="trilha">Almoxarifado</p><h1 id="titulo">Controle logístico</h1></div>
-        <button id="abrir-conexao" class="secundario" type="button">Conectar ao Google</button>
+        <div class="acoes">
+          <button id="abrir-conexao" class="secundario" type="button">Conectar ao Google</button>
+          <button id="sair-web" class="secundario" type="button" hidden>Sair</button>
+        </div>
       </header>
       <div class="aviso" id="status" role="status">Conecte a Planilha Adão para usar os dados da operação.</div>
       <section id="inicio" class="painel boas-vindas">
@@ -2829,6 +2832,75 @@ function driveDireto() {
   };
 }
 
+const painelPublicado = 'https://davilameudd-byte.github.io/hmapn-demo/';
+const servicoAdão = 'https://wcisztxwyfnwgyhyzdul.supabase.co';
+const chavePublicavelAdão = 'sb_publishable_nFBPOcLw3sjnc7mOcaEsaQ_to-kHTPW';
+let clienteAdão;
+
+const usaLoginWeb = () => location.origin + location.pathname === painelPublicado;
+
+async function autenticarAdão() {
+  clienteAdão ??= import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.86.0/+esm')
+    .then(({ createClient }) => createClient(servicoAdão, chavePublicavelAdão, {
+      auth: { flowType: 'pkce' },
+    })).catch(erro => {
+      clienteAdão = null;
+      throw erro;
+    });
+  return clienteAdão;
+}
+
+async function chamarAdão(supabase, acao, dados = null) {
+  const { data, error } = await supabase.functions.invoke('adao', { body: { acao, dados } });
+  if (!error) return data;
+  const resposta = error.context instanceof Response ? await error.context.json().catch(() => null) : null;
+  throw new Error(resposta?.erro || 'Não foi possível acessar o Adão. Confira sua conexão e tente novamente.');
+}
+
+async function recuperarAcessoWeb() {
+  const supabase = await autenticarAdão();
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  if (!data.session) return null;
+  const { perfil } = await chamarAdão(supabase, 'perfil');
+  return {
+    perfil,
+    fechar() {},
+    async pedir(acao, dados) {
+      if (perfil === 'colaborador' && acao === 'base') {
+        const catalogo = await chamarAdão(supabase, 'catalogo');
+        return { ...catalogo, movimentos: [], atualizado: new Date().toISOString() };
+      }
+      const resposta = await chamarAdão(supabase, acao, dados);
+      if (acao === 'grade' && resposta.ok === false) throw new Error(resposta.mensagem);
+      return resposta;
+    },
+  };
+}
+
+async function entrarWeb() {
+  const supabase = await autenticarAdão();
+  const material = new URLSearchParams(location.search).get('cod');
+  if (material) sessionStorage.setItem('adao-material-apos-login', material);
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: painelPublicado, queryParams: { prompt: 'select_account' } },
+  });
+  if (error) throw error;
+}
+
+function materialAposLogin() {
+  const material = new URLSearchParams(location.search).get('cod') || sessionStorage.getItem('adao-material-apos-login');
+  sessionStorage.removeItem('adao-material-apos-login');
+  return material;
+}
+
+async function sairWeb() {
+  const supabase = await autenticarAdão();
+  await supabase.auth.signOut({ scope: 'local' });
+  location.replace(painelPublicado);
+}
+
 
 const $ = id => document.getElementById(id);
 const grafo = graficos(numero);
@@ -3003,6 +3075,7 @@ function mostrar() {
 
 }
 function navegar(nome) {
+  if (fonte?.perfil === 'colaborador' && nome !== 'movimentar') return;
   document.body.classList.remove('leitura-qr');
   pagina=nome;
   if (nome==='etiquetas' && base) mostrar();
@@ -3160,6 +3233,12 @@ async function iniciar(nova, modo) {
   geracao++;
   consulta=null;
   fonte=nova;
+  for (const botao of $('menu').querySelectorAll('[data-pagina]')) {
+    botao.hidden = nova.perfil === 'colaborador' && botao.dataset.pagina !== 'movimentar';
+  }
+  $('abrir-exemplo').hidden = hospedado || Boolean(nova.perfil);
+  $('sair-web').hidden = !nova.perfil;
+  if (nova.perfil === 'colaborador') navegar('movimentar');
   rubrica=modo;
   base=null;
   $('app').hidden=true;
@@ -3170,11 +3249,16 @@ async function iniciar(nova, modo) {
   pendente=null;
   mensagem(modo==='demo'?'Carregando demonstração…':'Aguardando a conexão com o Google…');
   try { await atualizar(); }
-  catch (_) { if (!hospedado && modo!=='demo'&&!$('conexao').open) $('conexao').showModal(); }
+  catch (_) { if (!hospedado && modo!=='demo'&&!nova.perfil&&!$('conexao').open) $('conexao').showModal(); }
 }
 function abrirConexao() {
   if (enviando || pendente) { mensagem('Conclua a confirmação do pedido antes de mudar de conexão.','erro');return; }
   if (hospedado) { atualizar().catch(()=>{});return; }
+  if (usaLoginWeb()) {
+    if (fonte?.perfil) atualizar().catch(()=>{});
+    else entrarWeb().catch(erro=>mensagem(erro.message,'erro'));
+    return;
+  }
   const guardado = capturar('hmapn-link-drive');
   if (guardado && urlAceita(guardado)) {
     location.assign(guardado+'?pagina=indicadores');
@@ -3196,6 +3280,10 @@ $('conectar-form').onsubmit=evento=>{
 };
 $('url-drive').oninput=()=> $('url-drive').setCustomValidity('');
 $('abrir-exemplo').onclick=()=>iniciar(criarExemplo(),'demo');
+$('sair-web').onclick=()=>{
+  if (enviando || pendente) { mensagem('Conclua a confirmação do pedido antes de sair.','erro');return; }
+  sairWeb().catch(erro=>mensagem(erro.message,'erro'));
+};
 $('menu').onclick=evento=>{const botao=evento.target.closest('[data-pagina]');if (botao) navegar(botao.dataset.pagina);};
 $('filtros').onsubmit=evento=>{
   evento.preventDefault();
@@ -3272,6 +3360,13 @@ if (hospedado) {
   $('abrir-conexao').textContent='Atualizar dados';
   $('conectar-inicio').textContent='Tentar novamente';
   iniciar(driveDireto(), 'drive');
+} else if (usaLoginWeb()) {
+  recuperarAcessoWeb().then(async acesso=>{
+    if (!acesso) return;
+    await iniciar(acesso, 'web');
+    const material = materialAposLogin();
+    if (base && acesso.perfil === 'gestor' && material) abrirFicha(material);
+  }).catch(erro=>mensagem(erro.message,'erro'));
 }
 setInterval(()=>{if(!document.hidden && fonte) atualizar().catch(()=>{});},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden && fonte) atualizar().catch(()=>{});});
@@ -3357,7 +3452,7 @@ function abrirFicha(codigo) {
   $('ficha-et').scrollIntoView({block:'center'});
 }
 if(hospedado) google.script.url.getLocation(loc=>abrirFicha(loc.parameter.cod));
-else abrirFicha(new URLSearchParams(location.search).get('cod'));
+else if(!usaLoginWeb()) abrirFicha(new URLSearchParams(location.search).get('cod'));
 
 })();
 </script>

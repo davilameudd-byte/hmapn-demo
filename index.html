@@ -26,7 +26,10 @@
     <main id="main">
       <header class="topo">
         <div><p id="trilha">Almoxarifado</p><h1 id="titulo">Controle logístico</h1></div>
-        <button id="abrir-conexao" class="secundario" type="button">Conectar ao Google</button>
+        <div class="acoes">
+          <button id="abrir-conexao" class="secundario" type="button">Conectar ao Google</button>
+          <button id="sair-web" class="secundario" type="button" hidden>Sair</button>
+        </div>
       </header>
       <div class="aviso" id="status" role="status">Conecte a Planilha Adão para usar os dados da operação.</div>
       <section id="inicio" class="painel boas-vindas">
@@ -130,6 +133,6 @@
     </form>
   </dialog>
   <script src="./etiquetas.js?v=1"></script>
-  <script type="module" src="./unificado.js?v=4"></script>
+  <script type="module" src="./unificado.js?v=5"></script>
 </body>
 </html>
