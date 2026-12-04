@@ -462,8 +462,18 @@ if (hospedado) {
   $('conectar-inicio').textContent='Tentar novamente';
   iniciar(driveDireto(), 'drive');
 } else if (usaLoginWeb()) {
+  const endereco = new URL(location.href);
+  const abrirDireto = endereco.searchParams.get('abrir') === '1';
+  if (abrirDireto) {
+    endereco.searchParams.delete('abrir');
+    history.replaceState(null, '', endereco);
+    mensagem('Abrindo a Planilha Adão…');
+  }
   recuperarAcessoWeb().then(async acesso=>{
-    if (!acesso) return;
+    if (!acesso) {
+      if (abrirDireto) await entrarWeb();
+      return;
+    }
     await iniciar(acesso, 'web');
     const material = materialAposLogin();
     if (base && acesso.perfil === 'gestor' && material) abrirFicha(material);
