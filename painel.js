@@ -978,27 +978,52 @@ function montarEtiqueta(estoque) {
   if(!document.body.classList.contains('leitura-qr'))return;
   if (!p) {folha.textContent='Nenhum material encontrado.';return;}
   const saida=base.movimentos.reduce((ultima,m)=>String(m.codigo)===String(p.codigo)&&m.tipo==='SAIDA'&&(!ultima||m.data>ultima.data)?m:ultima,null);
-  const etiqueta=elemento('article');
-  etiqueta.className='etiqueta-impressa';
-  etiqueta.append(elemento('small','HMAPN · Almoxarifado'),elemento('h2',p.descricao),elemento('strong',p.codigo+' · '+p.categoria));
-  const foto=fotosHmapn[String(p.codigo)];
-  if(foto){
-    const img=elemento('img');img.className='foto-material';img.alt='Foto de '+p.descricao;
-    img.src='https://raw.githubusercontent.com/davilameudd-byte/qrcode_hma/fe0633f47a042752e0e5971006d7d71165f14c5d/fotos/'+encodeURIComponent(foto);
-    img.onerror=()=>img.remove();etiqueta.append(img);
-  }
   const inteiro = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0});
   const numeroFicha = n => n == null ? '—' : n > 0 && n < 1 ? '< 1' : inteiro.format(n);
   const u=unidade(p.unidade);
   const referencia=periodoReferenciaEstoque();
-  const origemMedias=p.origemCmd==='referencia' ? 'CMD da aba Referência de consumo · CMM = CMD × 30' : 'CMD pelas saídas de '+dataBR(referencia.de)+' a '+dataBR(referencia.ate)+' · CMM = CMD × 30';
-  for(const linha of ['Saldo atual · '+numeroFicha(p.saldo)+' '+u,'CMD · '+numeroFicha(p.cmd)+' '+u+'/dia','CMM estimado · '+numeroFicha(p.cmm)+' '+u+'/30 dias','Saldo em dias · '+(p.cobertura==null?'Sem média':numeroFicha(p.cobertura)+' dias'),'Última saída · '+(saida?dataBR(saida.data.slice(0,10))+' '+saida.data.slice(11,16)+' · '+numeroFicha(saida.quantidade)+' '+unidade(saida.unidade)+' · '+saida.destino:'Sem registro'),origemMedias]) etiqueta.append(elemento('div',linha));
+  const ficha=elemento('article'); ficha.className='ficha-material';
+  // Cabeçalho: nome, identificação e foto
+  const topo=elemento('header'); topo.className='ficha-topo';
+  const titulo=elemento('div');
+  const chips=elemento('div'); chips.className='ficha-chips';
+  for (const texto of [p.codigo,p.categoria,'Unidade: '+u]) chips.append(elemento('span',texto));
+  titulo.append(elemento('small','HMAPN · Almoxarifado'),elemento('h2',p.descricao),chips);
+  topo.append(titulo);
+  const foto=fotosHmapn[String(p.codigo)];
+  if(foto){
+    const img=elemento('img');img.className='ficha-foto';img.alt='Foto de '+p.descricao;
+    img.src='https://raw.githubusercontent.com/davilameudd-byte/qrcode_hma/fe0633f47a042752e0e5971006d7d71165f14c5d/fotos/'+encodeURIComponent(foto);
+    img.onerror=()=>img.remove();topo.append(img);
+  }
+  // Situação pela cobertura (mesmas faixas dos cartões da gestão)
+  const [situacao,classe]=p.saldo<=0?['Sem saldo','zerado']:p.cobertura==null?['Sem média de consumo','neutro']
+    :p.cobertura<=7?['Crítico · até 7 dias de cobertura','critico']:p.cobertura>90?['Com sobra · acima de 90 dias','sobra']:['Cobertura adequada','normal'];
+  const status=elemento('p','Situação: '+situacao); status.className='ficha-status ficha-'+classe;
+  // Indicadores
+  const metricas=elemento('div'); metricas.className='metricas-material ficha-metricas';
+  for (const [rotulo,valor,nota] of [
+    ['Saldo atual',numeroFicha(p.saldo)+' '+u,'Posição agora'],
+    ['Saldo em dias',p.cobertura==null?'Sem média':numeroFicha(p.cobertura)+' dias','Saldo ÷ CMD'],
+    ['CMD',(p.cmd==null?'—':p.cmd>0&&p.cmd<0.1?'< 0,1':p.cmd.toLocaleString('pt-BR',{maximumFractionDigits:1}))+' '+u+'/dia','Consumo médio diário'],
+    ['CMM estimado',numeroFicha(p.cmm)+' '+u,'CMD × 30']
+  ]) {
+    const card=elemento('div'); card.className='metrica-material';
+    card.append(elemento('span',rotulo),elemento('strong',valor),elemento('small',nota));
+    metricas.append(card);
+  }
+  // Detalhes
+  const detalhes=elemento('dl'); detalhes.className='ficha-detalhes';
+  const item=(rotulo,valor)=>{const d=elemento('div');d.append(elemento('dt',rotulo),elemento('dd',valor));detalhes.append(d);};
+  item('Última saída',saida?dataBR(saida.data.slice(0,10))+' às '+saida.data.slice(11,16)+' · '+numeroFicha(saida.quantidade)+' '+unidade(saida.unidade)+' para '+(saida.destino||'—'):'Sem registro');
+  item('Origem do CMD',p.origemCmd==='referencia'?'Aba Referência de consumo':'Saídas de '+dataBR(referencia.de)+' a '+dataBR(referencia.ate));
+  ficha.append(topo,status,metricas,detalhes);
   if(base.inventarioAtivo){
     const contar=elemento('button','Contar este material · '+base.inventarioAtivo.nome);
     contar.type='button';contar.className='primario botao-contar';contar.onclick=()=>abrirContagem(p.codigo);
-    etiqueta.append(contar);
+    ficha.append(contar);
   }
-  folha.append(etiqueta);
+  folha.append(ficha);
 }
 $('busca-etiqueta').oninput=mostrar;
 $('item-etiqueta').onchange=mostrar;
