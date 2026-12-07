@@ -690,7 +690,7 @@ function criarExemplo() {
     {codigo:'D-107',descricao:'Touca de demonstração',categoria:'EPI',unidade:'PCT',inicial:36,saldo:36,custo:8}
   ];
   const setores=[{codigo:'A',nome:'Setor A'},{codigo:'B',nome:'Setor B'},{codigo:'C',nome:'Setor C'}];
-  const operadores=['Operador 1','Operador 2'];
+  const operadores=['Ana Souza','Bruno Lima','Carla Dias','Diego Rocha','Elisa Martins'];
   const movimentos=[], confirmados=new Map();
   function pedido(dados, dia=hoje()) {
     if (confirmados.has(dados.id)) return confirmados.get(dados.id);
@@ -703,7 +703,7 @@ function criarExemplo() {
       item.saldo+=variacao*x.quantidade;
       movimentos.push({...item,quantidade:x.quantidade,id:dados.id+'-'+(i+1),pedido:dados.id,
         data:dia?dia+'T12:00:00':agoraLocal(),tipo:dados.tipo,setor:dados.setor,destino:setores.find(s=>s.codigo===dados.setor)?.nome||'',
-        operador:dados.operador||operadores[i%2]});
+        operador:dados.operador||''});
     }
     const resposta={ok:true,id:dados.id,itens:dados.itens.length};
     confirmados.set(dados.id,resposta);
@@ -714,9 +714,9 @@ function criarExemplo() {
     ['A','D-101',12,3],['A','D-105',7,3],['B','D-102',9,2],['A','D-102',7,1],
     ['C','D-103',22,0],['B','D-101',4,0],['C','D-106',10,0]
   ];
-  exemplos.forEach(([setor,codigo,quantidade,dias],i)=>pedido({id:'DEMO-'+i,tipo:'SAIDA',setor,itens:[{codigo,quantidade}]},antes(hoje(),dias)));
-  pedido({id:'DEMO-ENT',tipo:'ENTRADA',setor:'',itens:[{codigo:'D-103',quantidade:30}]},antes(hoje(),2));
-  pedido({id:'DEMO-ENT-2',tipo:'ENTRADA',setor:'',itens:[{codigo:'D-102',quantidade:16}]},antes(hoje(),5));
+  exemplos.forEach(([setor,codigo,quantidade,dias],i)=>pedido({id:'DEMO-'+i,tipo:'SAIDA',setor,operador:operadores[i%5],itens:[{codigo,quantidade}]},antes(hoje(),dias)));
+  pedido({id:'DEMO-ENT',tipo:'ENTRADA',setor:'',operador:operadores[3],itens:[{codigo:'D-103',quantidade:30}]},antes(hoje(),2));
+  pedido({id:'DEMO-ENT-2',tipo:'ENTRADA',setor:'',operador:operadores[4],itens:[{codigo:'D-102',quantidade:16}]},antes(hoje(),5));
   return {
     fechar(){},
     async pedir(acao,dados) {
