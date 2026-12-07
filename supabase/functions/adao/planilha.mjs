@@ -1,5 +1,6 @@
 import { catalogoOperacional } from './permissoes.mjs';
 import { lerOperadores } from './movimentacao.mjs';
+import { inventarioAberto } from './inventario.mjs';
 
 const codificar = valor => btoa(String.fromCharCode(...new TextEncoder().encode(valor)))
   .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
@@ -62,6 +63,29 @@ export async function abrirPlanilha(env, escrita = false) {
       });
       if (!resposta.ok) throw new Error('Falha ao gravar na planilha.');
     },
+    // Cria as abas que faltarem, já com a linha de cabeçalho.
+    async garantirAbas(abas) {
+      const meta = await fetch(`${url}?fields=sheets.properties.title`, { headers, signal: AbortSignal.timeout(12000) });
+      if (!meta.ok) throw new Error('Falha ao consultar a planilha.');
+      const existentes = new Set((await meta.json()).sheets.map(s => s.properties.title));
+      const faltam = Object.keys(abas).filter(nome => !existentes.has(nome));
+      if (!faltam.length) return;
+      await this.gravar(faltam.map(title => ({ addSheet: { properties: { title } } })));
+      for (const nome of faltam) await this.atualizar(`${nome}!A1`, [abas[nome]]);
+    },
+    async anexar(range, linhas) {
+      const busca = new URLSearchParams({ valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS' });
+      const resposta = await fetch(`${url}/values/${encodeURIComponent(range)}:append?${busca}`, {
+        method: 'POST', headers, body: JSON.stringify({ values: linhas }), signal: AbortSignal.timeout(20000),
+      });
+      if (!resposta.ok) throw new Error('Falha ao gravar na planilha.');
+    },
+    async atualizar(range, linhas) {
+      const resposta = await fetch(`${url}/values/${encodeURIComponent(range)}?valueInputOption=RAW`, {
+        method: 'PUT', headers, body: JSON.stringify({ values: linhas }), signal: AbortSignal.timeout(20000),
+      });
+      if (!resposta.ok) throw new Error('Falha ao gravar na planilha.');
+    },
   };
 }
 
@@ -70,9 +94,11 @@ export async function lerBase(acao, env) {
   const ranges = ['Produtos!A2:F', 'Setores!A2:B'];
   if (completo) ranges.push('Movimentos!A2:P', "'Referência de consumo'!A2:H");
   const planilha = await abrirPlanilha(env);
-  const [[materiais, cadastroSetores, historico = [], consumo = []], operadores] = await Promise.all([
+  const [[materiais, cadastroSetores, historico = [], consumo = []], operadores, abasInventario, contadas] = await Promise.all([
     planilha.ler(ranges), lerOperadores(planilha),
+    planilha.lerOpcional('Inventarios!A2:F'), completo ? planilha.lerOpcional('Contagens!A2:L') : [],
   ]);
+  const ativo = inventarioAberto(abasInventario);
   const referencias = new Map(consumo.map(r => [String(r[0]), r]));
   const produtos = materiais.filter(r => r[0]).map(([codigo, descricao, categoria, unidade, inicial, saldo]) => {
     const ref = referencias.get(String(codigo));
@@ -81,7 +107,7 @@ export async function lerBase(acao, env) {
       custo: numero(7), cmdReferencia: numero(3) };
   });
   const setores = cadastroSetores.filter(r => r[0]).map(([codigo, nome]) => ({ codigo: String(codigo), nome }));
-  if (!completo) return catalogoOperacional(produtos, setores, operadores);
+  if (!completo) return { ...catalogoOperacional(produtos, setores, operadores), inventarioAtivo: ativo };
   const movimentos = historico.filter(r => r[0]).map(([
     id, pedido, serial, tipo, setor, destino, codigo, descricao, categoria, unidade, quantidade, , , saldo, , operador,
   ]) => ({
@@ -89,7 +115,14 @@ export async function lerBase(acao, env) {
     tipo, setor: setor || '', destino: destino || '', codigo: String(codigo), descricao, categoria, unidade, quantidade, saldo,
     operador: operador || '',
   }));
-  return { produtos, setores, operadores, movimentos, atualizado: new Date().toISOString() };
+  const inventarios = abasInventario.filter(r => r[0]).map(([id, nome, aberto, status, encerrado]) => ({
+    id: String(id), nome: String(nome), aberto: String(aberto), status, encerrado: encerrado ? String(encerrado) : '',
+  }));
+  const contagens = contadas.filter(r => r[0]).map(([, contagem, inventario, data, codigo, descricao, unidade, sistema, contado, lote, validade, operador]) => ({
+    contagem, inventario: String(inventario), data: String(data), codigo: String(codigo), descricao, unidade,
+    sistema, contado, lote: lote ? String(lote) : '', validade: validade ? String(validade) : '', operador: operador || '',
+  }));
+  return { produtos, setores, operadores, movimentos, inventarios, contagens, inventarioAtivo: ativo, atualizado: new Date().toISOString() };
 }
 
 }

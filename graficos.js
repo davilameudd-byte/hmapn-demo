@@ -50,9 +50,9 @@ export function graficos(numero) {
     destino.replaceChildren(figura, legendaItens([{cor:'var(--verde)',nome:'Entradas'},{cor:'var(--azul)',nome:'Saídas'}]));
   }
 
-  function ranking(destino, dados, sufixo = '', selecionar, formatar = numero) {
+  function ranking(destino, dados, sufixo = '', selecionar, formatar = numero, teto) {
     if (!dados.length) return vazio(destino);
-    const maximo = Math.max(1, ...dados.map(p => p.valor));
+    const maximo = teto ?? Math.max(1, ...dados.map(p => p.valor));
     const corpo = criar('div', 'ranking');
     for (const p of dados) {
       const linha = criar(selecionar ? 'button' : 'div', 'ranking-linha');

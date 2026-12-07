@@ -4,6 +4,8 @@ const operacoes = new Map([
   ['pedido', ['gestor', 'colaborador']],
   ['base', ['gestor']],
   ['grade', ['gestor']],
+  ['contagem', ['gestor', 'colaborador']],
+  ['inventario', ['gestor']],
 ]);
 
 export function podeExecutar(perfil, acao) {

@@ -30,6 +30,21 @@ export function criarPlanilha({ produtos, setores, operadores } = {}) {
     async lerOpcional(range) {
       try { return (await this.ler([range]))[0]; } catch { return []; }
     },
+    async garantirAbas(novas) {
+      for (const nome of Object.keys(novas)) abas[nome] ??= [];
+    },
+    async anexar(range, linhas) {
+      gravacoes++;
+      abas[range.split('!')[0]].push(...structuredClone(linhas));
+    },
+    async atualizar(range, linhas) {
+      gravacoes++;
+      const [nome, celula] = range.split('!');
+      const [, coluna, linha] = /^([A-Z])(\d+)/.exec(celula);
+      if (linha === '1') return;
+      const destino = abas[nome][Number(linha) - 2];
+      linhas[0].forEach((v, i) => { destino[coluna.charCodeAt(0) - 65 + i] = v; });
+    },
     async gravar(requests) {
       gravacoes++;
       for (const r of requests) {

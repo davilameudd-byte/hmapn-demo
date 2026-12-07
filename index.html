@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>HMAPN | Controle logístico</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./unificado.css?v=7">
+  <link rel="stylesheet" href="./unificado.css?v=8">
 </head>
 <body>
   <a class="skip" href="#main">Ir para o conteúdo</a>
@@ -20,6 +20,8 @@
         <button data-pagina="estoque" aria-controls="visao-estoque">Controle de materiais</button>
         <button data-pagina="etiquetas" aria-controls="visao-etiquetas">Gerador de etiquetas</button>
         <button data-pagina="movimentar" aria-controls="visao-movimentar">Entradas e saídas</button>
+        <button data-pagina="inventario" aria-controls="visao-inventario" hidden>Inventário</button>
+        <button data-pagina="contar" aria-controls="visao-contar" hidden>Contagem</button>
       </nav>
       <div class="conexao-lateral"><strong id="modo">Sem conexão</strong><small id="fonte">Google Planilhas</small></div>
     </aside>
@@ -138,6 +140,59 @@
           </div>
           <section id="lancamentos" class="painel" hidden><h2>Últimos lançamentos</h2><p>Os 15 pedidos mais recentes e quem os registrou.</p><div id="lista-lancamentos" class="rolagem"></div></section>
         </section>
+        <section id="visao-inventario" data-visao hidden>
+          <section class="painel inventario-controle">
+            <label>Inventário<select id="inventario-sel"></select></label>
+            <p id="inventario-situacao" class="nota"></p>
+            <div class="acoes">
+              <button id="contar-agora" class="primario" type="button">Contar um material</button>
+              <button id="encerrar-inventario" class="secundario" type="button" hidden>Encerrar inventário</button>
+            </div>
+            <form id="abrir-inventario" class="inventario-novo" hidden>
+              <label>Nome do novo inventário<input id="nome-inventario" maxlength="80" required placeholder="Ex.: Inventário de dezembro"></label>
+              <button class="primario" type="submit">Abrir inventário</button>
+            </form>
+          </section>
+          <div class="indicadores indicadores-inventario">
+            <div class="painel"><span>Materiais contados</span><strong id="inv-contados">—</strong><small id="inv-cobertura"></small></div>
+            <div class="painel"><span>Acurácia</span><strong id="inv-acuracia">—</strong><small>Contagem igual ao sistema</small></div>
+            <div class="painel"><span>Percentual de erro</span><strong id="inv-erro">—</strong><small id="inv-divergentes"></small></div>
+            <div class="painel"><span>Divergência em valor</span><strong id="inv-valor">—</strong><small>Diferença × custo médio</small></div>
+          </div>
+          <section class="painel"><h2>Contagens do inventário</h2>
+            <p>A última contagem de cada material vale. Ordenado da maior para a menor divergência.</p>
+            <div class="filtros-inventario">
+              <label>Buscar<input id="busca-inventario" type="search" placeholder="Código ou descrição"></label>
+              <label>Colaborador<select id="colaborador-inventario"></select></label>
+              <label class="marcar"><input id="so-divergentes" type="checkbox"> Só o que não bate</label>
+            </div>
+            <p id="contagem-inventario" class="nota" aria-live="polite"></p>
+            <div id="lista-inventario" class="rolagem"></div>
+          </section>
+          <div class="dupla">
+            <section class="painel"><h2>Evolução entre inventários</h2><p>Acurácia de cada inventário, do mais antigo ao mais recente.</p><div id="historico-inventario"></div></section>
+            <section class="painel"><h2>Por colaborador</h2><p>Materiais contados e percentual com divergência.</p><div id="colaboradores-inventario" class="rolagem"></div></section>
+          </div>
+        </section>
+        <section id="visao-contar" data-visao hidden>
+          <div class="dupla">
+            <section class="painel">
+              <p id="inventario-contar" class="nota"></p>
+              <label>Buscar material<input id="busca-contar" type="search" placeholder="Código ou descrição"></label>
+              <label>Material<select id="material-contar"></select></label>
+              <div id="identificacao-contar" class="identificacao-contar"></div>
+            </section>
+            <section class="painel"><h2>Quantidade encontrada</h2>
+              <p class="nota">Conte o que está no local. O saldo do sistema não aparece aqui, para não influenciar a contagem.</p>
+              <form id="form-contagem">
+                <div id="lotes-contagem"></div>
+                <button type="button" id="mais-lote" class="secundario">Adicionar outro lote</button>
+                <label id="campo-contador">Quem está contando<select id="contador" required></select></label>
+                <div class="acoes"><button type="submit" class="primario" id="registrar-contagem">Registrar contagem</button></div>
+              </form>
+            </section>
+          </div>
+        </section>
       </div>
     </main>
   </div>
@@ -155,6 +210,6 @@
   </dialog>
   <script src="./etiquetas.js?v=1"></script>
   <script src="./assets/gsap/gsap.min.js?v=3.14.2"></script>
-  <script src="./painel.js?v=7"></script>
+  <script src="./painel.js?v=8"></script>
 </body>
 </html>

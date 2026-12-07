@@ -100,3 +100,61 @@ export function lerGrade(texto) {
   if (!grade.length || grade.length>2000) throw new Error('Informe de 1 a 2.000 materiais.');
   return grade;
 }
+
+// Inventário: a última contagem de cada material vale (recontagem substitui a anterior).
+// Divergência = (contado − sistema) ÷ sistema; acurácia = materiais sem diferença ÷ materiais contados.
+export function medirInventario(base, inventarioId) {
+  const custos = new Map(base.produtos.map(p => [String(p.codigo), p.custo]));
+  const doInventario = (base.contagens || []).filter(c => c.inventario === inventarioId);
+  const porContagem = new Map();
+  for (const c of doInventario) {
+    const atual = porContagem.get(c.contagem) || {codigo:c.codigo, descricao:c.descricao, unidade:c.unidade,
+      sistema:c.sistema, data:c.data, operador:c.operador, contado:0, lotes:[]};
+    atual.contado += c.contado;
+    atual.lotes.push({lote:c.lote, validade:c.validade, quantidade:c.contado});
+    porContagem.set(c.contagem, atual);
+  }
+  const porMaterial = new Map(), vezes = new Map();
+  for (const c of porContagem.values()) {
+    vezes.set(c.codigo, (vezes.get(c.codigo) || 0) + 1);
+    const anterior = porMaterial.get(c.codigo);
+    if (!anterior || c.data >= anterior.data) porMaterial.set(c.codigo, c);
+  }
+  for (const [codigo, c] of porMaterial) c.contagens = vezes.get(codigo);
+  const itens = [...porMaterial.values()].map(c => {
+    const diferenca = c.contado - c.sistema;
+    const percentual = c.sistema > 0 ? diferenca / c.sistema * 100 : (c.contado > 0 ? 100 : 0);
+    const custo = custos.get(c.codigo);
+    return {...c, diferenca, percentual, correto:diferenca === 0,
+      valorDivergencia:Number.isFinite(custo) ? Math.abs(diferenca) * custo : null};
+  }).sort((a,b) => Math.abs(b.percentual) - Math.abs(a.percentual) || a.descricao.localeCompare(b.descricao,'pt-BR'));
+  const corretos = itens.filter(i => i.correto).length;
+  const porOperador = new Map();
+  for (const i of itens) {
+    const o = porOperador.get(i.operador) || {nome:i.operador || 'Não informado', contados:0, divergentes:0};
+    o.contados++;
+    if (!i.correto) o.divergentes++;
+    porOperador.set(i.operador, o);
+  }
+  const valores = itens.map(i => i.valorDivergencia).filter(v => v != null);
+  return {
+    itens,
+    contados: itens.length,
+    catalogo: base.produtos.length,
+    corretos,
+    divergentes: itens.length - corretos,
+    acuracia: itens.length ? corretos / itens.length * 100 : null,
+    erro: itens.length ? (itens.length - corretos) / itens.length * 100 : null,
+    cobertura: base.produtos.length ? itens.length / base.produtos.length * 100 : null,
+    valorDivergencia: valores.length ? valores.reduce((a,b) => a + b, 0) : null,
+    operadores: [...porOperador.values()].map(o => ({...o, erro:o.divergentes / o.contados * 100}))
+      .sort((a,b) => b.contados - a.contados || a.nome.localeCompare(b.nome,'pt-BR')),
+  };
+}
+
+export function historicoInventarios(base) {
+  return (base.inventarios || []).map(inv => {
+    const m = medirInventario(base, inv.id);
+    return {id:inv.id, nome:inv.nome, aberto:inv.aberto, status:inv.status, contados:m.contados, acuracia:m.acuracia, erro:m.erro};
+  }).sort((a,b) => a.aberto.localeCompare(b.aberto));
+}

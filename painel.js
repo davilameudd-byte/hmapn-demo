@@ -104,6 +104,64 @@ function lerGrade(texto) {
   return grade;
 }
 
+// Inventário: a última contagem de cada material vale (recontagem substitui a anterior).
+// Divergência = (contado − sistema) ÷ sistema; acurácia = materiais sem diferença ÷ materiais contados.
+function medirInventario(base, inventarioId) {
+  const custos = new Map(base.produtos.map(p => [String(p.codigo), p.custo]));
+  const doInventario = (base.contagens || []).filter(c => c.inventario === inventarioId);
+  const porContagem = new Map();
+  for (const c of doInventario) {
+    const atual = porContagem.get(c.contagem) || {codigo:c.codigo, descricao:c.descricao, unidade:c.unidade,
+      sistema:c.sistema, data:c.data, operador:c.operador, contado:0, lotes:[]};
+    atual.contado += c.contado;
+    atual.lotes.push({lote:c.lote, validade:c.validade, quantidade:c.contado});
+    porContagem.set(c.contagem, atual);
+  }
+  const porMaterial = new Map(), vezes = new Map();
+  for (const c of porContagem.values()) {
+    vezes.set(c.codigo, (vezes.get(c.codigo) || 0) + 1);
+    const anterior = porMaterial.get(c.codigo);
+    if (!anterior || c.data >= anterior.data) porMaterial.set(c.codigo, c);
+  }
+  for (const [codigo, c] of porMaterial) c.contagens = vezes.get(codigo);
+  const itens = [...porMaterial.values()].map(c => {
+    const diferenca = c.contado - c.sistema;
+    const percentual = c.sistema > 0 ? diferenca / c.sistema * 100 : (c.contado > 0 ? 100 : 0);
+    const custo = custos.get(c.codigo);
+    return {...c, diferenca, percentual, correto:diferenca === 0,
+      valorDivergencia:Number.isFinite(custo) ? Math.abs(diferenca) * custo : null};
+  }).sort((a,b) => Math.abs(b.percentual) - Math.abs(a.percentual) || a.descricao.localeCompare(b.descricao,'pt-BR'));
+  const corretos = itens.filter(i => i.correto).length;
+  const porOperador = new Map();
+  for (const i of itens) {
+    const o = porOperador.get(i.operador) || {nome:i.operador || 'Não informado', contados:0, divergentes:0};
+    o.contados++;
+    if (!i.correto) o.divergentes++;
+    porOperador.set(i.operador, o);
+  }
+  const valores = itens.map(i => i.valorDivergencia).filter(v => v != null);
+  return {
+    itens,
+    contados: itens.length,
+    catalogo: base.produtos.length,
+    corretos,
+    divergentes: itens.length - corretos,
+    acuracia: itens.length ? corretos / itens.length * 100 : null,
+    erro: itens.length ? (itens.length - corretos) / itens.length * 100 : null,
+    cobertura: base.produtos.length ? itens.length / base.produtos.length * 100 : null,
+    valorDivergencia: valores.length ? valores.reduce((a,b) => a + b, 0) : null,
+    operadores: [...porOperador.values()].map(o => ({...o, erro:o.divergentes / o.contados * 100}))
+      .sort((a,b) => b.contados - a.contados || a.nome.localeCompare(b.nome,'pt-BR')),
+  };
+}
+
+function historicoInventarios(base) {
+  return (base.inventarios || []).map(inv => {
+    const m = medirInventario(base, inv.id);
+    return {id:inv.id, nome:inv.nome, aberto:inv.aberto, status:inv.status, contados:m.contados, acuracia:m.acuracia, erro:m.erro};
+  }).sort((a,b) => a.aberto.localeCompare(b.aberto));
+}
+
 function graficos(numero) {
   function criar(tag, classe, texto) {
     const el = document.createElement(tag);
@@ -156,9 +214,9 @@ function graficos(numero) {
     destino.replaceChildren(figura, legendaItens([{cor:'var(--verde)',nome:'Entradas'},{cor:'var(--azul)',nome:'Saídas'}]));
   }
 
-  function ranking(destino, dados, sufixo = '', selecionar, formatar = numero) {
+  function ranking(destino, dados, sufixo = '', selecionar, formatar = numero, teto) {
     if (!dados.length) return vazio(destino);
-    const maximo = Math.max(1, ...dados.map(p => p.valor));
+    const maximo = teto ?? Math.max(1, ...dados.map(p => p.valor));
     const corpo = criar('div', 'ranking');
     for (const p of dados) {
       const linha = criar(selecionar ? 'button' : 'div', 'ranking-linha');
@@ -296,8 +354,11 @@ const $ = id => document.getElementById(id);
 const grafo = graficos(numero);
 const telas = {
   gestao:['Almoxarifado','Controle logístico'], saidas:['Distribuição','Consumo por setor'],
-  etiquetas:['Materiais','Gerador de etiquetas'], estoque:['Almoxarifado','Controle de materiais'], movimentar:['Operação','Entradas e saídas']
+  etiquetas:['Materiais','Gerador de etiquetas'], estoque:['Almoxarifado','Controle de materiais'], movimentar:['Operação','Entradas e saídas'],
+  inventario:['Inventário','Acurácia do estoque'], contar:['Inventário','Contagem de material']
 };
+// Páginas liberadas para o perfil colaborador (o servidor também confere cada ação).
+const paginasColaborador = new Set(['movimentar','contar']);
 // Pedido sem resposta do servidor fica guardado no navegador para ser reenviado com o mesmo código,
 // mesmo depois de recarregar a página. O servidor reconhece o código e não duplica o lançamento.
 const CHAVE_PENDENTE = 'hmapn-pedido-pendente';
@@ -560,7 +621,7 @@ function trocarAba(nome) {
 }
 
 function navegar(nome, { animar = true } = {}) {
-  if (fonte?.perfil === 'colaborador' && nome !== 'movimentar') return;
+  if (fonte?.perfil === 'colaborador' && !paginasColaborador.has(nome)) return;
   const mudouVisao = nome !== pagina || document.body.classList.contains('leitura-qr');
   if (mudouVisao || !animar) cancelarEntradas();
   document.body.classList.remove('leitura-qr');
@@ -664,6 +725,7 @@ async function atualizar() {
       produtos();
       if(!$('carrinho').querySelector('input'))exibirCarrinho();
       mostrarLancamentos();
+      prepararInventario();
       if (abriuPainel) animarEntradaVisao();
       if (!$('status').classList.contains('acao')) mensagem(rubrica==='demo'
         ? 'Demonstração com dados fictícios. Os lançamentos ficam nesta aba.'
@@ -716,11 +778,31 @@ function criarExemplo() {
   ];
   exemplos.forEach(([setor,codigo,quantidade,dias],i)=>pedido({id:'DEMO-'+i,tipo:'SAIDA',setor,operador:operadores[i%5],itens:[{codigo,quantidade}]},antes(hoje(),dias)));
   pedido({id:'DEMO-ENT',tipo:'ENTRADA',setor:'',operador:operadores[3],itens:[{codigo:'D-103',quantidade:30}]},antes(hoje(),2));
+  const {inventarios,contagens}=inventarioExemplo(p,operadores);
   pedido({id:'DEMO-ENT-2',tipo:'ENTRADA',setor:'',operador:operadores[4],itens:[{codigo:'D-102',quantidade:16}]},antes(hoje(),5));
   return {
     fechar(){},
     async pedir(acao,dados) {
-      if(acao==='base') return {produtos:p,setores,operadores,movimentos,atualizado:new Date().toISOString()};
+      if(acao==='base') return {produtos:p,setores,operadores,movimentos,inventarios,contagens,
+        inventarioAtivo:inventarios.find(i=>i.status==='ABERTO')||null,atualizado:new Date().toISOString()};
+      if(acao==='contagem') {
+        const ativo=inventarios.find(i=>i.status==='ABERTO');
+        if(!ativo) return {ok:false,mensagem:'Nenhum inventário aberto no momento. Peça à gestão para abrir um.'};
+        if(contagens.some(c=>c.contagem===dados.id)) return {ok:true,id:dados.id,linhas:dados.linhas.length};
+        const item=p.find(x=>x.codigo===dados.codigo);
+        for(const l of dados.linhas) contagens.push({contagem:dados.id,inventario:ativo.id,data:agoraLocal(),codigo:item.codigo,descricao:item.descricao,
+          unidade:item.unidade,sistema:item.saldo,contado:l.quantidade,lote:l.lote||'',validade:l.validade||'',operador:dados.operador||''});
+        return {ok:true,id:dados.id,linhas:dados.linhas.length,inventario:ativo.nome};
+      }
+      if(acao==='inventario') {
+        if(dados.acao==='abrir') {
+          if(inventarios.some(i=>i.status==='ABERTO')) return {ok:false,mensagem:'Já existe um inventário aberto. Encerre-o antes de abrir outro.'};
+          inventarios.push({id:dados.id,nome:dados.nome,aberto:agoraLocal(),status:'ABERTO',encerrado:''});
+        } else {
+          const inv=inventarios.find(i=>i.id===dados.id); inv.status='ENCERRADO'; inv.encerrado=agoraLocal();
+        }
+        return {ok:true,id:dados.id};
+      }
       if(acao==='pedido') return pedido(dados,null);
       const novas=dados.filter(x=>!p.some(y=>y.codigo===x.codigo));
       p.push(...novas.map(x=>({...x,descricao:x.descricao||x.codigo,unidade:x.unidade?.toUpperCase()||'SEM_UNIDADE',
@@ -736,7 +818,8 @@ async function iniciar(nova, modo) {
   consulta=null;
   fonte=nova;
   for (const botao of $('menu').querySelectorAll('[data-pagina]')) {
-    botao.hidden = nova.perfil === 'colaborador' && botao.dataset.pagina !== 'movimentar';
+    botao.hidden = (nova.perfil === 'colaborador' && !paginasColaborador.has(botao.dataset.pagina))
+      || ['inventario','contar'].includes(botao.dataset.pagina);
   }
   $('abrir-exemplo').hidden = Boolean(nova.perfil);
   $('sair-web').hidden = !nova.perfil;
@@ -872,7 +955,7 @@ if (usaLoginWeb()) {
     }
     await iniciar(acesso, 'web');
     const material = materialAposLogin();
-    if (base && acesso.perfil === 'gestor' && material) abrirFicha(material);
+    if (base && material) acesso.perfil === 'gestor' ? abrirFicha(material) : abrirContagem(material);
   }).catch(erro=>mensagem(erro.message,'erro'));
 }
 setInterval(()=>{if(!document.hidden && fonte) atualizar().catch(()=>{});},15000);
@@ -910,6 +993,11 @@ function montarEtiqueta(estoque) {
   const referencia=periodoReferenciaEstoque();
   const origemMedias=p.origemCmd==='referencia' ? 'CMD da aba Referência de consumo · CMM = CMD × 30' : 'CMD pelas saídas de '+dataBR(referencia.de)+' a '+dataBR(referencia.ate)+' · CMM = CMD × 30';
   for(const linha of ['Saldo atual · '+numeroFicha(p.saldo)+' '+u,'CMD · '+numeroFicha(p.cmd)+' '+u+'/dia','CMM estimado · '+numeroFicha(p.cmm)+' '+u+'/30 dias','Saldo em dias · '+(p.cobertura==null?'Sem média':numeroFicha(p.cobertura)+' dias'),'Última saída · '+(saida?dataBR(saida.data.slice(0,10))+' '+saida.data.slice(11,16)+' · '+numeroFicha(saida.quantidade)+' '+unidade(saida.unidade)+' · '+saida.destino:'Sem registro'),origemMedias]) etiqueta.append(elemento('div',linha));
+  if(base.inventarioAtivo){
+    const contar=elemento('button','Contar este material · '+base.inventarioAtivo.nome);
+    contar.type='button';contar.className='primario botao-contar';contar.onclick=()=>abrirContagem(p.codigo);
+    etiqueta.append(contar);
+  }
   folha.append(etiqueta);
 }
 $('busca-etiqueta').oninput=mostrar;
@@ -994,5 +1082,221 @@ function mostrarLancamentos() {
     dataBR(p.data.slice(0,10))+' '+p.data.slice(11,16),p.tipo==='SAIDA'?'Saída':'Entrada',p.destino||'—',p.itens,p.operador||'Não informado'
   ]));
 }
+
+// ===== Inventário =====
+const percentual = v => v == null ? '—' : v.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+const dataHoraBR = d => d ? dataBR(d.slice(0,10))+(d.length>10?' '+d.slice(11,16):'') : '—';
+const CHAVE_CONTADOR = 'hmapn-contador';
+let inventarioEscolhido = '', contagemId = null, contandoAgora = false;
+
+function inventarioExemplo(produtos, operadores) {
+  const inventarios=[], contagens=[];
+  const planos=[
+    ['Inventário de setembro',91,'ENCERRADO',[5,-3,0,2,0,-4,0]],
+    ['Inventário de outubro',61,'ENCERRADO',[0,-2,0,0,1,0,0]],
+    ['Inventário de novembro',31,'ENCERRADO',[0,0,0,-1,0,0,0]],
+    ['Inventário de dezembro',1,'ABERTO',[0,-2,0,null,0,null,0]]
+  ];
+  planos.forEach(([nome,dias,status,desvios],n)=>{
+    const dia=antes(hoje(),dias), id='INV-'+n;
+    inventarios.push({id,nome,aberto:dia+'T08:00:00',status,encerrado:status==='ENCERRADO'?dia+'T17:00:00':''});
+    desvios.forEach((desvio,i)=>{
+      if(desvio==null)return;
+      const item=produtos[i], sistema=item.inicial, hora=String(9+i).padStart(2,'0');
+      const contado=sistema+desvio, lotes=i%3===0?[Math.ceil(contado/2),Math.floor(contado/2)]:[contado];
+      lotes.forEach((q,k)=>contagens.push({contagem:id+'-'+i,inventario:id,data:dia+'T'+hora+':00:00',codigo:item.codigo,
+        descricao:item.descricao,unidade:item.unidade,sistema,contado:q,lote:'L'+(2400+i*7+k),
+        validade:antes(hoje(),-(120+i*45+k*60)),operador:operadores[(i+n)%operadores.length]}));
+    });
+  });
+  return {inventarios,contagens};
+}
+
+function suportaInventario() { return Boolean(base) && 'inventarioAtivo' in base; }
+
+function prepararInventario() {
+  const ok = suportaInventario();
+  for (const pg of ['inventario','contar']) {
+    const botao = $('menu').querySelector(`[data-pagina="${pg}"]`);
+    botao.hidden = !ok || (pg==='inventario' && fonte?.perfil==='colaborador');
+  }
+  if (!ok) return;
+  // Contador
+  const nomes = base.operadores || [];
+  seletor($('contador'), nomes.map(nome=>({codigo:nome,nome})), 'Selecione seu nome');
+  $('campo-contador').hidden = !nomes.length;
+  $('contador').required = nomes.length > 0;
+  if (!$('contador').value) { try { const salvo=localStorage.getItem(CHAVE_CONTADOR); if (nomes.includes(salvo)) $('contador').value=salvo; } catch (_) {} }
+  const ativo = base.inventarioAtivo;
+  $('inventario-contar').textContent = ativo ? 'Inventário em andamento: '+ativo.nome : 'Nenhum inventário aberto. A contagem fica disponível quando a gestão abrir um.';
+  $('registrar-contagem').disabled = !ativo || contandoAgora;
+  materiaisContagem();
+  if (!$('lotes-contagem').children.length) novaLinhaLote();
+  if (fonte?.perfil !== 'colaborador') mostrarInventario();
+}
+
+function materiaisContagem() {
+  const termo = dobrar($('busca-contar').value);
+  const itens = base.produtos.filter(x=>dobrar(x.codigo+' '+x.descricao).includes(termo));
+  selecionarPrimeiro($('material-contar'), itens.map(x=>({codigo:String(x.codigo),nome:x.codigo+' · '+x.descricao})));
+  identificarMaterial();
+}
+
+function identificarMaterial() {
+  const p = base?.produtos.find(x=>String(x.codigo)===$('material-contar').value);
+  const caixa = $('identificacao-contar');
+  if (!p) { caixa.replaceChildren(elemento('p','Escolha o material ou leia o QR da etiqueta.')); return; }
+  const info = [elemento('h3',p.descricao), elemento('strong',p.codigo), elemento('span',p.categoria+' · contar em '+unidade(p.unidade))];
+  const foto = fotosHmapn[String(p.codigo)];
+  if (foto) {
+    const img=elemento('img');img.alt='Foto de '+p.descricao;img.onerror=()=>img.remove();
+    img.src='https://raw.githubusercontent.com/davilameudd-byte/qrcode_hma/fe0633f47a042752e0e5971006d7d71165f14c5d/fotos/'+encodeURIComponent(foto);
+    info.push(img);
+  }
+  caixa.replaceChildren(...info);
+}
+
+function novaLinhaLote() {
+  const n = $('lotes-contagem').children.length + 1;
+  const grupo = elemento('fieldset'); grupo.className='lote-contagem';
+  grupo.append(elemento('legend', n===1 ? 'Lote' : 'Lote '+n));
+  const campo = (rotulo, input) => { const l=elemento('label',rotulo); l.append(input); return l; };
+  const qtd = elemento('input'); qtd.type='number'; qtd.min='0'; qtd.step='1'; qtd.required=true; qtd.inputMode='numeric'; qtd.className='qtd-lote';
+  const lote = elemento('input'); lote.maxLength=40; lote.className='num-lote'; lote.autocomplete='off';
+  const validade = elemento('input'); validade.type='date'; validade.className='val-lote';
+  grupo.append(campo('Quantidade',qtd), campo('Lote',lote), campo('Validade',validade));
+  if (n > 1) {
+    const remover = elemento('button','Remover'); remover.type='button'; remover.className='secundario';
+    remover.onclick=()=>{ grupo.remove(); contagemId=null; };
+    grupo.append(remover);
+  }
+  $('lotes-contagem').append(grupo);
+  return qtd;
+}
+
+function limparContagem() {
+  $('lotes-contagem').replaceChildren();
+  novaLinhaLote();
+  contagemId = null;
+}
+
+function abrirContagem(codigo) {
+  document.body.classList.remove('leitura-qr');
+  navegar('contar', { animar:false });
+  if (!base) return;
+  $('busca-contar').value = '';
+  materiaisContagem();
+  if (codigo && base.produtos.some(x=>String(x.codigo)===String(codigo))) $('material-contar').value = String(codigo);
+  identificarMaterial();
+  limparContagem();
+  $('lotes-contagem').querySelector('.qtd-lote')?.focus();
+}
+
+$('busca-contar').oninput = ()=>{ materiaisContagem(); contagemId=null; };
+$('material-contar').onchange = ()=>{ identificarMaterial(); limparContagem(); };
+$('mais-lote').onclick = ()=>{ if ($('lotes-contagem').children.length < 20) novaLinhaLote().focus(); contagemId=null; };
+$('lotes-contagem').oninput = ()=>{ contagemId=null; };
+$('contador').onchange = ()=>{ try { localStorage.setItem(CHAVE_CONTADOR,$('contador').value); } catch (_) {} };
+$('form-contagem').onsubmit = async evento=>{
+  evento.preventDefault();
+  if (contandoAgora || !fonte || !base?.inventarioAtivo) return;
+  if (!$('form-contagem').reportValidity()) return;
+  const codigo = $('material-contar').value;
+  const material = base.produtos.find(x=>String(x.codigo)===codigo);
+  if (!material) { mensagem('Escolha o material contado.','erro'); return; }
+  const linhas = [...$('lotes-contagem').children].map(g=>({
+    quantidade:g.querySelector('.qtd-lote').valueAsNumber, lote:g.querySelector('.num-lote').value.trim(), validade:g.querySelector('.val-lote').value
+  }));
+  if (linhas.some(l=>!Number.isSafeInteger(l.quantidade)||l.quantidade<0)) { mensagem('Informe quantidades inteiras, zero ou maiores.','erro'); return; }
+  contagemId ||= crypto.randomUUID();
+  contandoAgora = true; $('registrar-contagem').disabled = true; $('registrar-contagem').textContent='Registrando…';
+  try {
+    const r = await fonte.pedir('contagem',{id:contagemId,codigo,operador:$('contador').value,linhas});
+    if (!r.ok) { mensagem(r.mensagem,'erro'); return; }
+    const total = linhas.reduce((a,l)=>a+l.quantidade,0);
+    mensagem('Contagem registrada: '+numero(total)+' '+unidade(material.unidade)+' de '+material.descricao+(linhas.length>1?' em '+linhas.length+' lotes':'')+'.','acao');
+    limparContagem();
+    if (consulta) await consulta.catch(()=>{});
+    await atualizar().catch(()=>{});
+  } catch (erro) {
+    mensagem(erro.message+' Toque em Registrar contagem de novo: a mesma contagem não é duplicada.','erro');
+  } finally {
+    contandoAgora = false; $('registrar-contagem').textContent='Registrar contagem';
+    $('registrar-contagem').disabled = !base?.inventarioAtivo;
+  }
+};
+
+function mostrarInventario() {
+  const lista = base.inventarios || [];
+  const opcoes = [...lista].sort((a,b)=>b.aberto.localeCompare(a.aberto))
+    .map(i=>({codigo:i.id,nome:i.nome+(i.status==='ABERTO'?' (em andamento)':' · '+dataBR(i.aberto.slice(0,10)))}));
+  if (!lista.some(i=>i.id===inventarioEscolhido)) inventarioEscolhido = base.inventarioAtivo?.id || opcoes[0]?.codigo || '';
+  selecionarPrimeiro($('inventario-sel'), opcoes);
+  if (!opcoes.length) $('inventario-sel').replaceChildren(new Option('Nenhum inventário ainda',''));
+  $('inventario-sel').value = inventarioEscolhido;
+  const ativo = base.inventarioAtivo;
+  const escolhido = lista.find(i=>i.id===inventarioEscolhido);
+  $('abrir-inventario').hidden = Boolean(ativo);
+  $('encerrar-inventario').hidden = !ativo || escolhido?.id !== ativo.id;
+  $('contar-agora').hidden = !ativo;
+  $('inventario-situacao').textContent = !escolhido ? 'Abra o primeiro inventário para começar as contagens.'
+    : escolhido.status==='ABERTO' ? 'Em andamento desde '+dataHoraBR(escolhido.aberto)+'. As contagens aparecem aqui em tempo real.'
+    : 'Encerrado em '+dataHoraBR(escolhido.encerrado)+'.';
+
+  const m = medirInventario(base, inventarioEscolhido);
+  $('inv-contados').textContent = numero(m.contados);
+  $('inv-cobertura').textContent = 'de '+numero(m.catalogo)+' materiais · '+percentual(m.cobertura);
+  $('inv-acuracia').textContent = percentual(m.acuracia);
+  $('inv-erro').textContent = percentual(m.erro);
+  $('inv-divergentes').textContent = numero(m.divergentes)+(m.divergentes===1?' material':' materiais')+' com diferença';
+  $('inv-valor').textContent = moeda(m.valorDivergencia);
+
+  const colaboradores = [...new Set(m.itens.map(i=>i.operador||'Não informado'))].sort();
+  seletor($('colaborador-inventario'), colaboradores.map(nome=>({codigo:nome,nome})), 'Todos');
+  const termo = dobrar($('busca-inventario').value), quem = $('colaborador-inventario').value;
+  const filtrados = m.itens.filter(i=>(!$('so-divergentes').checked || !i.correto)
+    && (!quem || (i.operador||'Não informado')===quem) && dobrar(i.codigo+' '+i.descricao).includes(termo));
+  $('contagem-inventario').textContent = numero(filtrados.length)+' de '+numero(m.contados)+' materiais contados';
+  const sinal = n => n>0 ? '+'+numero(n) : numero(n);
+  tabela('lista-inventario',['Código','Material','Sistema','Contado','Diferença','Divergência','Lotes e validade','Contado por','Hora'],
+    filtrados.map(i=>[i.codigo,i.descricao,numero(i.sistema)+' '+unidade(i.unidade),numero(i.contado),sinal(i.diferenca),
+      (i.diferenca>0?'+':'')+percentual(i.percentual),
+      i.lotes.map(l=>numero(l.quantidade)+' · '+(l.lote?'lote '+l.lote:'sem lote')+(l.validade?' · val. '+dataBR(l.validade):'')).join('\n'),
+      (i.operador||'Não informado')+(i.contagens>1?' (recontado)':''),dataHoraBR(i.data)]));
+  const linhasTabela = $('lista-inventario').querySelectorAll('tbody tr');
+  filtrados.forEach((i,n)=>linhasTabela[n]?.classList.toggle('divergente',!i.correto));
+
+  const historico = historicoInventarios(base).filter(h=>h.contados);
+  grafo.ranking($('historico-inventario'),historico.map(h=>({nome:h.nome+(h.status==='ABERTO'?' (em andamento)':''),valor:h.acuracia,
+    cor:h.acuracia>=95?'var(--verde)':h.acuracia>=80?'var(--azul)':'var(--ambar)'})),'%',null,v=>v.toLocaleString('pt-BR',{maximumFractionDigits:1}),100);
+  tabela('colaboradores-inventario',['Colaborador','Materiais contados','Com divergência','Erro'],
+    m.operadores.map(o=>[o.nome,o.contados,o.divergentes,percentual(o.erro)]));
+}
+
+$('inventario-sel').onchange = ()=>{ inventarioEscolhido=$('inventario-sel').value; mostrarInventario(); };
+for (const id of ['busca-inventario','colaborador-inventario','so-divergentes']) $(id).addEventListener(id==='busca-inventario'?'input':'change', ()=>base && mostrarInventario());
+$('contar-agora').onclick = ()=>abrirContagem();
+$('abrir-inventario').onsubmit = async evento=>{
+  evento.preventDefault();
+  const botao = $('abrir-inventario').querySelector('button'); botao.disabled = true;
+  try {
+    const r = await fonte.pedir('inventario',{acao:'abrir',id:crypto.randomUUID(),nome:$('nome-inventario').value.trim()});
+    if (!r.ok) { mensagem(r.mensagem,'erro'); return; }
+    inventarioEscolhido = r.id; $('nome-inventario').value='';
+    mensagem('Inventário aberto. A equipe já pode contar pelo QR das etiquetas.','acao');
+    await atualizar().catch(()=>{});
+  } catch (erro) { mensagem(erro.message,'erro'); }
+  finally { botao.disabled = false; }
+};
+$('encerrar-inventario').onclick = async ()=>{
+  const ativo = base?.inventarioAtivo;
+  if (!ativo || !confirm('Encerrar "'+ativo.nome+'"? Depois disso não será possível registrar novas contagens nele.')) return;
+  try {
+    const r = await fonte.pedir('inventario',{acao:'encerrar',id:ativo.id});
+    if (!r.ok) { mensagem(r.mensagem,'erro'); return; }
+    mensagem('Inventário encerrado.','acao');
+    await atualizar().catch(()=>{});
+  } catch (erro) { mensagem(erro.message,'erro'); }
+};
 
 })();
