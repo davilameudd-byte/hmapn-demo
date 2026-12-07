@@ -621,7 +621,12 @@ function montarEtiqueta(estoque) {
   if(codigoLido) {
     const encontrado=estoque.find(x=>String(x.codigo)===codigoLido);
     if(encontrado){$('item-etiqueta').value=codigoLido;codigoLido='';montarEtiqueta(estoque);return;}
-    $('ficha-et').textContent='Código não encontrado na base: '+codigoLido;
+    const aviso=elemento('article'); aviso.className='ficha-material';
+    const buscar=elemento('button','Buscar outro material'); buscar.type='button'; buscar.className='secundario botao-contar';
+    buscar.onclick=()=>{ document.body.classList.remove('leitura-qr'); navegar('estoque'); $('busca-estoque').focus(); };
+    aviso.append(elemento('small','HMAPN · Almoxarifado'),elemento('h2','Material não encontrado'),
+      elemento('p','O código '+codigoLido+' não está cadastrado na '+(rubrica==='demo'?'demonstração':'Planilha Adão')+'. Confira a etiqueta ou procure o material pelo nome.'),buscar);
+    $('ficha-et').replaceChildren(aviso);
     return;
   }
   const folha=$('ficha-et');
