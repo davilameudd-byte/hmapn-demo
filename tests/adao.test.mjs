@@ -127,3 +127,9 @@ test('servidor: sem login não entrega dados; colaborador não acessa a base; or
   assert.equal((await chamar('base', 'gestor')).status, 200);
   assert.deepEqual(executadas.map(e => [e.acao, e.usuario]), [['pedido', 'c@x.test'], ['base', 'g@x.test']]);
 });
+
+test('todos os módulos da função carregam juntos (pega erro de sintaxe e importação)', async () => {
+  const planilha = await import('../supabase/functions/adao/planilha.mjs');
+  assert.equal(typeof planilha.lerBase, 'function');
+  assert.equal(typeof planilha.abrirPlanilha, 'function');
+});

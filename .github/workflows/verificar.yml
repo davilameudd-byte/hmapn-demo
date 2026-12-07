@@ -20,7 +20,7 @@ jobs:
         run: node --test tests/*.test.mjs
       - name: Sintaxe JavaScript
         run: |
-          for f in painel.js unificado.js logistica.js graficos.js acesso-web.js etiquetas.js; do node --check "$f"; done
+          for f in painel.js unificado.js logistica.js graficos.js acesso-web.js etiquetas.js supabase/functions/adao/*.mjs; do node --check "$f"; done
       - name: Conferir arquivos públicos
         run: |
           python ferramentas/gerar_painel.py --check

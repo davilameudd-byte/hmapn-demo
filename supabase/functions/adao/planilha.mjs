@@ -124,5 +124,3 @@ export async function lerBase(acao, env) {
   }));
   return { produtos, setores, operadores, movimentos, inventarios, contagens, inventarioAtivo: ativo, atualizado: new Date().toISOString() };
 }
-
-}
