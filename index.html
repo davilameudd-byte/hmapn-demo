@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>HMAPN | Controle logístico</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./unificado.css?v=8">
+  <link rel="stylesheet" href="./unificado.css?v=9">
 </head>
 <body>
   <a class="skip" href="#main">Ir para o conteúdo</a>
@@ -29,6 +29,7 @@
       <header class="topo">
         <div class="topo-titulo"><p id="trilha">Almoxarifado</p><h1 id="titulo">Controle logístico</h1></div>
         <div class="acoes">
+          <button id="exportar-excel" class="secundario" type="button" hidden>Exportar Excel</button>
           <button id="abrir-conexao" class="secundario" type="button">Conectar ao Google</button>
           <button id="sair-web" class="secundario" type="button" hidden>Sair</button>
         </div>
@@ -167,6 +168,12 @@
               <label class="marcar"><input id="so-divergentes" type="checkbox"> Só o que não bate</label>
             </div>
             <p id="contagem-inventario" class="nota" aria-live="polite"></p>
+            <div id="ajuste-barra" class="ajuste-barra" hidden>
+              <button id="marcar-divergentes" class="secundario" type="button">Marcar todas as divergências</button>
+              <label id="campo-responsavel-ajuste">Responsável pelo ajuste<select id="responsavel-ajuste"></select></label>
+              <button id="aplicar-ajuste" class="primario" type="button" disabled>Ajustar estoque</button>
+              <p id="resumo-ajuste" class="nota" aria-live="polite"></p>
+            </div>
             <div id="lista-inventario" class="rolagem"></div>
           </section>
           <div class="dupla">
@@ -210,6 +217,6 @@
   </dialog>
   <script src="./etiquetas.js?v=1"></script>
   <script src="./assets/gsap/gsap.min.js?v=3.14.2"></script>
-  <script src="./painel.js?v=8"></script>
+  <script src="./painel.js?v=9"></script>
 </body>
 </html>

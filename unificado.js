@@ -1,5 +1,6 @@
 import { antes, dobrar, historicoInventarios, hoje, lerGrade, medir, medirInventario, numero } from './logistica.js?v=4';
 import { graficos } from './graficos.js?v=2';
+import { baixarXlsx } from './excel.js?v=1';
 import { entrarWeb, materialAposLogin, painelPublicado, recuperarAcessoWeb, sairWeb, usaLoginWeb } from './acesso-web.js?v=2';
 
 const $ = id => document.getElementById(id);
@@ -378,6 +379,7 @@ async function atualizar() {
       if(!$('carrinho').querySelector('input'))exibirCarrinho();
       mostrarLancamentos();
       prepararInventario();
+      $('exportar-excel').hidden = fonte?.perfil === 'colaborador';
       if (abriuPainel) animarEntradaVisao();
       if (!$('status').classList.contains('acao')) mensagem(rubrica==='demo'
         ? 'Demonstração com dados fictícios. Os lançamentos ficam nesta aba.'
@@ -445,6 +447,23 @@ function criarExemplo() {
         for(const l of dados.linhas) contagens.push({contagem:dados.id,inventario:ativo.id,data:agoraLocal(),codigo:item.codigo,descricao:item.descricao,
           unidade:item.unidade,sistema:item.saldo,contado:l.quantidade,lote:l.lote||'',validade:l.validade||'',operador:dados.operador||''});
         return {ok:true,id:dados.id,linhas:dados.linhas.length,inventario:ativo.nome};
+      }
+      if(acao==='ajuste') {
+        if(movimentos.some(m=>m.pedido===dados.id)) return {ok:true,id:dados.id,itens:0};
+        const m=medirInventario({produtos:p,contagens,movimentos},dados.inventario);
+        const inv=inventarios.find(i=>i.id===dados.inventario);
+        const alvo=m.itens.filter(i=>dados.codigos.includes(i.codigo)&&!i.correto&&!i.ajustado);
+        if(!alvo.length) return {ok:false,mensagem:'Nenhuma divergência para ajustar nos materiais escolhidos.'};
+        for(const [n,i] of alvo.entries()){
+          const item=p.find(x=>x.codigo===i.codigo);
+          if(item.saldo+i.diferenca<0) return {ok:false,mensagem:'O ajuste deixaria saldo negativo em '+item.descricao+'.'};
+        }
+        for(const [n,i] of alvo.entries()){
+          const item=p.find(x=>x.codigo===i.codigo); item.saldo+=i.diferenca;
+          movimentos.push({...item,quantidade:Math.abs(i.diferenca),id:dados.id+'-'+(n+1),pedido:dados.id,data:agoraLocal(),tipo:'AJUSTE',
+            variacao:i.diferenca,setor:i.contagem,destino:'Inventário: '+inv.nome,operador:dados.operador||''});
+        }
+        return {ok:true,id:dados.id,itens:alvo.length};
       }
       if(acao==='inventario') {
         if(dados.acao==='abrir') {
@@ -654,8 +673,7 @@ function montarEtiqueta(estoque) {
     img.onerror=()=>img.remove();topo.append(img);
   }
   // Situação pela cobertura (mesmas faixas dos cartões da gestão)
-  const [situacao,classe]=p.saldo<=0?['Sem saldo','zerado']:p.cobertura==null?['Sem média de consumo','neutro']
-    :p.cobertura<=7?['Crítico · até 7 dias de cobertura','critico']:p.cobertura>90?['Com sobra · acima de 90 dias','sobra']:['Cobertura adequada','normal'];
+  const [situacao,classe]=situacaoMaterial(p);
   const status=elemento('p','Situação: '+situacao); status.className='ficha-status ficha-'+classe;
   // Indicadores
   const metricas=elemento('div'); metricas.className='metricas-material ficha-metricas';
@@ -761,7 +779,7 @@ function mostrarLancamentos() {
   if (!pedidos.size) return;
   const recentes=[...pedidos.values()].reverse().sort((a,b)=>b.data.localeCompare(a.data)).slice(0,15);
   tabela('lista-lancamentos',['Data','Tipo','Setor','Materiais','Lançado por'],recentes.map(p=>[
-    dataBR(p.data.slice(0,10))+' '+p.data.slice(11,16),p.tipo==='SAIDA'?'Saída':'Entrada',p.destino||'—',p.itens,p.operador||'Não informado'
+    dataBR(p.data.slice(0,10))+' '+p.data.slice(11,16),rotuloTipo(p.tipo),p.destino||'—',p.itens,p.operador||'Não informado'
   ]));
 }
 
@@ -770,6 +788,8 @@ const percentual = v => v == null ? '—' : v.toLocaleString('pt-BR',{maximumFra
 const dataHoraBR = d => d ? dataBR(d.slice(0,10))+(d.length>10?' '+d.slice(11,16):'') : '—';
 const CHAVE_CONTADOR = 'hmapn-contador';
 let inventarioEscolhido = '', contagemId = null, contandoAgora = false;
+const selecionadosAjuste = new Set();
+let ajusteId = null, ajustando = false, ultimoInventario = null;
 
 function inventarioExemplo(produtos, operadores) {
   const inventarios=[], contagens=[];
@@ -940,13 +960,31 @@ function mostrarInventario() {
     && (!quem || (i.operador||'Não informado')===quem) && dobrar(i.codigo+' '+i.descricao).includes(termo));
   $('contagem-inventario').textContent = numero(filtrados.length)+' de '+numero(m.contados)+' materiais contados';
   const sinal = n => n>0 ? '+'+numero(n) : numero(n);
-  tabela('lista-inventario',['Código','Material','Sistema','Contado','Diferença','Divergência','Lotes e validade','Contado por','Hora'],
+  tabela('lista-inventario',['Código','Material','Sistema','Contado','Diferença','Divergência','Lotes e validade','Contado por','Hora','Ajuste'],
     filtrados.map(i=>[i.codigo,i.descricao,numero(i.sistema)+' '+unidade(i.unidade),numero(i.contado),sinal(i.diferenca),
       (i.diferenca>0?'+':'')+percentual(i.percentual),
       i.lotes.map(l=>numero(l.quantidade)+' · '+(l.lote?'lote '+l.lote:'sem lote')+(l.validade?' · val. '+dataBR(l.validade):'')).join('\n'),
-      (i.operador||'Não informado')+(i.contagens>1?' (recontado)':''),dataHoraBR(i.data)]));
+      (i.operador||'Não informado')+(i.contagens>1?' (recontado)':''),dataHoraBR(i.data),'']));
   const linhasTabela = $('lista-inventario').querySelectorAll('tbody tr');
-  filtrados.forEach((i,n)=>linhasTabela[n]?.classList.toggle('divergente',!i.correto));
+  // Coluna de ajuste: caixa de seleção nas divergências ainda não ajustadas.
+  const pendentes = new Set(m.itens.filter(i=>!i.correto&&!i.ajustado).map(i=>i.codigo));
+  for (const codigo of [...selecionadosAjuste]) if (!pendentes.has(codigo)) selecionadosAjuste.delete(codigo);
+  filtrados.forEach((i,n)=>{
+    const linha=linhasTabela[n]; if(!linha) return;
+    linha.classList.toggle('divergente',!i.correto);
+    const celula=linha.lastElementChild;
+    if (i.correto) celula.textContent='Confere';
+    else if (i.ajustado) { celula.textContent='Ajustado'; celula.className='ajustado'; }
+    else {
+      const marca=elemento('input'); marca.type='checkbox'; marca.checked=selecionadosAjuste.has(i.codigo);
+      marca.setAttribute('aria-label','Ajustar estoque de '+i.descricao);
+      marca.onchange=()=>{ marca.checked?selecionadosAjuste.add(i.codigo):selecionadosAjuste.delete(i.codigo); ajusteId=null; resumoAjuste(m); };
+      celula.replaceChildren(marca);
+    }
+  });
+  ultimoInventario = m;
+  $('ajuste-barra').hidden = !pendentes.size;
+  resumoAjuste(m);
 
   const historico = historicoInventarios(base).filter(h=>h.contados);
   grafo.ranking($('historico-inventario'),historico.map(h=>({nome:h.nome+(h.status==='ABERTO'?' (em andamento)':''),valor:h.acuracia,
@@ -955,7 +993,7 @@ function mostrarInventario() {
     m.operadores.map(o=>[o.nome,o.contados,o.divergentes,percentual(o.erro)]));
 }
 
-$('inventario-sel').onchange = ()=>{ inventarioEscolhido=$('inventario-sel').value; mostrarInventario(); };
+$('inventario-sel').onchange = ()=>{ inventarioEscolhido=$('inventario-sel').value; selecionadosAjuste.clear(); ajusteId=null; mostrarInventario(); };
 for (const id of ['busca-inventario','colaborador-inventario','so-divergentes']) $(id).addEventListener(id==='busca-inventario'?'input':'change', ()=>base && mostrarInventario());
 $('contar-agora').onclick = ()=>abrirContagem();
 $('abrir-inventario').onsubmit = async evento=>{
@@ -980,3 +1018,97 @@ $('encerrar-inventario').onclick = async ()=>{
     await atualizar().catch(()=>{});
   } catch (erro) { mensagem(erro.message,'erro'); }
 };
+
+// ===== Ajuste de estoque pelo inventário =====
+function resumoAjuste(m) {
+  const nomes = base.operadores || [];
+  seletor($('responsavel-ajuste'), nomes.map(nome=>({codigo:nome,nome})), 'Selecione seu nome');
+  $('campo-responsavel-ajuste').hidden = !nomes.length;
+  const itens = m.itens.filter(i=>selecionadosAjuste.has(i.codigo));
+  const mais = itens.filter(i=>i.diferenca>0).length, menos = itens.length - mais;
+  const valores = itens.map(i=>i.valorDivergencia).filter(v=>v!=null);
+  $('resumo-ajuste').textContent = itens.length
+    ? numero(itens.length)+(itens.length===1?' material selecionado':' materiais selecionados')+' · '+numero(mais)+' para cima, '+numero(menos)+' para baixo'
+      +(valores.length?' · impacto de '+moeda(valores.reduce((a,b)=>a+b,0)):'')+'. O saldo atual recebe a diferença da contagem.'
+    : 'Marque na coluna Ajuste os materiais que devem ter o saldo corrigido pela contagem.';
+  $('aplicar-ajuste').disabled = ajustando || !itens.length || (nomes.length>0 && !$('responsavel-ajuste').value);
+  $('aplicar-ajuste').textContent = ajustando ? 'Ajustando…' : itens.length ? 'Ajustar estoque de '+numero(itens.length) : 'Ajustar estoque';
+}
+$('responsavel-ajuste').onchange = ()=>ultimoInventario && resumoAjuste(ultimoInventario);
+$('marcar-divergentes').onclick = ()=>{
+  if (!ultimoInventario) return;
+  for (const i of ultimoInventario.itens) if (!i.correto && !i.ajustado) selecionadosAjuste.add(i.codigo);
+  ajusteId = null; mostrarInventario();
+};
+$('aplicar-ajuste').onclick = async ()=>{
+  const m = ultimoInventario;
+  if (ajustando || !m || !selecionadosAjuste.size) return;
+  const itens = m.itens.filter(i=>selecionadosAjuste.has(i.codigo));
+  const exemplo = itens.slice(0,5).map(i=>'• '+i.descricao+': '+numero(i.sistema)+' → '+numero(i.contado)+' ('+(i.diferenca>0?'+':'')+numero(i.diferenca)+')').join('\n');
+  if (!confirm('Ajustar o estoque de '+itens.length+' material(is)?\n\n'+exemplo+(itens.length>5?'\n…':'')
+    +'\n\nA diferença da contagem será aplicada ao saldo atual e registrada como lançamento de ajuste.')) return;
+  ajusteId ||= crypto.randomUUID();
+  ajustando = true; resumoAjuste(m);
+  try {
+    const r = await fonte.pedir('ajuste',{id:ajusteId,inventario:inventarioEscolhido,codigos:[...selecionadosAjuste],operador:$('responsavel-ajuste').value});
+    if (!r.ok) { mensagem(r.mensagem,'erro'); return; }
+    mensagem('Estoque ajustado em '+numero(r.itens)+(r.itens===1?' material':' materiais')+'. O ajuste aparece em Últimos lançamentos.','acao');
+    selecionadosAjuste.clear(); ajusteId = null;
+    if (consulta) await consulta.catch(()=>{});
+    await atualizar().catch(()=>{});
+  } catch (erro) {
+    mensagem(erro.message+' Clique em Ajustar de novo: o mesmo ajuste não é aplicado duas vezes.','erro');
+  } finally { ajustando = false; if (ultimoInventario) resumoAjuste(ultimoInventario); }
+};
+
+function situacaoMaterial(p) {
+  return p.saldo<=0?['Sem saldo','zerado']:p.cobertura==null?['Sem média de consumo','neutro']
+    :p.cobertura<=7?['Crítico · até 7 dias de cobertura','critico']:p.cobertura>90?['Com sobra · acima de 90 dias','sobra']:['Cobertura adequada','normal'];
+}
+function rotuloTipo(t) { return t==='SAIDA'?'Saída':t==='AJUSTE'?'Ajuste de inventário':'Entrada'; }
+
+// ===== Exportar Excel =====
+function exportarExcel() {
+  if (!base) return;
+  const {de,ate} = periodoConsumo, setor = $('setor-filtro').value, atual = hoje();
+  const a = medir(base,{de,ate,setor,referenciaEstoque:periodoReferenciaEstoque(atual)},atual);
+  const custos = new Map(a.estoque.map(p=>[p.codigo,p.custo]));
+  const arred = v => v==null || !Number.isFinite(v) ? '' : Math.round(v*100)/100;
+  const dataHora = d => d ? dataBR(d.slice(0,10))+(d.length>10?' '+d.slice(11,16):'') : '';
+  const abas = [];
+  abas.push({nome:'Resumo',linhas:[['Item','Valor'],
+    ['Gerado em',new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})],
+    ['Fonte',rubrica==='demo'?'Demonstração (dados fictícios)':'Planilha Adão'],
+    ['Período de consumo',dataBR(de)+' a '+dataBR(ate)],
+    ['Setor',$('setor-filtro').selectedOptions[0]?.textContent||'Todos os setores'],
+    ['Materiais',a.estoque.length],['Materiais sem saldo',a.estoque.filter(p=>p.saldo<=0).length],
+    ['Materiais críticos (até 7 dias)',a.estoque.filter(p=>p.saldo>0&&p.cobertura!=null&&p.cobertura<=7).length],
+    ['Valor em estoque (R$)',arred(a.estoque.filter(p=>Number.isFinite(p.custo)).reduce((t,p)=>t+p.custo*p.saldo,0))]]});
+  abas.push({nome:'Estoque',linhas:[['Código','Material','Categoria','Unidade','Saldo inicial','Saldo atual','CMD','CMM estimado','Cobertura (dias)','Situação','Custo médio unitário (R$)','Valor em estoque (R$)','Origem do CMD'],
+    ...a.estoque.map(p=>[p.codigo,p.descricao,p.categoria,p.unidade,p.inicial,p.saldo,arred(p.cmd),arred(p.cmm),arred(p.cobertura),situacaoMaterial(p)[0],
+      Number.isFinite(p.custo)?p.custo:'',Number.isFinite(p.custo)?arred(p.custo*p.saldo):'',p.origemCmd==='referencia'?'Referência de consumo':'Saídas dos últimos 30 dias'])]});
+  abas.push({nome:'Consumo por setor',linhas:[['Setor','Código','Material','Unidade','Quantidade','Pedidos','CMD no período','CMM estimado','Custo estimado (R$)'],
+    ...a.consumo.map(c=>[c.setor,c.codigo,c.descricao,c.unidade,c.total,c.pedidos,arred(c.cmd),arred(c.cmm),Number.isFinite(custos.get(c.codigo))?arred(c.total*custos.get(c.codigo)):''])]});
+  const movs = base.movimentos.filter(m=>{const d=m.data.slice(0,10);return d>=de&&d<=ate&&(!setor||m.setor===setor);})
+    .sort((x,y)=>y.data.localeCompare(x.data));
+  abas.push({nome:'Movimentos',linhas:[['Data','Tipo','Setor / origem','Código','Material','Unidade','Quantidade','Variação no saldo','Saldo após','Lançado por','Pedido'],
+    ...movs.map(m=>[dataHora(m.data),rotuloTipo(m.tipo),m.destino||'',m.codigo,m.descricao,m.unidade,m.quantidade,
+      m.variacao??(m.tipo==='SAIDA'?-m.quantidade:m.quantidade),m.saldo??'',m.operador||'',m.pedido])]});
+  const inventarioId = inventarioEscolhido || base.inventarioAtivo?.id || (base.inventarios||[]).at(-1)?.id;
+  if (inventarioId && (base.inventarios||[]).length) {
+    const inv = base.inventarios.find(i=>i.id===inventarioId);
+    const m = medirInventario(base,inventarioId);
+    abas.push({nome:'Inventário',linhas:[['Inventário','Código','Material','Unidade','Sistema na contagem','Contado','Diferença','Divergência (%)','Situação','Estoque ajustado','Valor da divergência (R$)','Contado por','Contagens','Data da contagem'],
+      ...m.itens.map(i=>[inv?.nome||'',i.codigo,i.descricao,i.unidade,i.sistema,i.contado,i.diferenca,arred(i.percentual),i.correto?'Confere':'Divergente',i.ajustado?'Sim':'Não',
+        i.valorDivergencia??'',i.operador||'',i.contagens,dataHora(i.data)])]});
+    abas.push({nome:'Lotes e validades',linhas:[['Código','Material','Unidade','Lote','Validade','Quantidade','Contado por','Data da contagem'],
+      ...m.itens.flatMap(i=>i.lotes.map(l=>[i.codigo,i.descricao,i.unidade,l.lote,l.validade?dataBR(l.validade):'',l.quantidade,i.operador||'',dataHora(i.data)]))]});
+    abas.push({nome:'Por colaborador',linhas:[['Colaborador','Materiais contados','Com divergência','Erro (%)'],
+      ...m.operadores.map(o=>[o.nome,o.contados,o.divergentes,arred(o.erro)])]});
+    abas.push({nome:'Evolução dos inventários',linhas:[['Inventário','Aberto em','Situação','Materiais contados','Acurácia (%)','Erro (%)'],
+      ...historicoInventarios(base).map(h=>[h.nome,dataHora(h.aberto),h.status==='ABERTO'?'Em andamento':'Encerrado',h.contados,arred(h.acuracia),arred(h.erro)])]});
+  }
+  baixarXlsx('HMAPN-'+atual+'.xlsx', abas);
+  mensagem('Planilha do Excel gerada com '+abas.length+' abas.','acao');
+}
+$('exportar-excel').onclick = exportarExcel;

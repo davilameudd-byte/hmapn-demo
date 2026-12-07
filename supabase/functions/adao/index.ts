@@ -3,7 +3,7 @@ import postgres from 'npm:postgres@3';
 import { criarRequisicao } from './requisicao.mjs';
 import { abrirPlanilha, lerBase } from './planilha.mjs';
 import { cadastrarGrade, LancamentoInvalido, registrar } from './movimentacao.mjs';
-import { gerirInventario, registrarContagem } from './inventario.mjs';
+import { ajustarEstoque, gerirInventario, registrarContagem } from './inventario.mjs';
 
 const servidor = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -30,6 +30,7 @@ Deno.serve(criarRequisicao({
         if (acao === 'pedido') return registrar(planilha, dados, usuario);
         if (acao === 'contagem') return registrarContagem(planilha, dados, usuario);
         if (acao === 'inventario') return gerirInventario(planilha, dados, usuario);
+        if (acao === 'ajuste') return ajustarEstoque(planilha, dados, usuario);
         return cadastrarGrade(planilha, dados);
       });
     } catch (erro) {

@@ -1,5 +1,5 @@
-const ids = { produtos: 101, pedidos: 103, movimentos: 104 };
-const fuso = new Intl.DateTimeFormat('sv-SE', {
+export const ids = { produtos: 101, pedidos: 103, movimentos: 104 };
+export const fuso = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'medium',
 });
 
@@ -12,11 +12,11 @@ export async function lerOperadores(planilha) {
 const exigir = (condicao, mensagem) => {
   if (!condicao) throw new LancamentoInvalido(mensagem);
 };
-const celulas = valores => ({ values: valores.map(valor => ({
+export const celulas = valores => ({ values: valores.map(valor => ({
   userEnteredValue: typeof valor === 'number' ? { numberValue: valor } : { stringValue: String(valor) },
 })) });
 
-function anexar(sheetId, linhas, data) {
+export function anexar(sheetId, linhas, data) {
   const rows = linhas.map(celulas);
   if (data !== undefined) {
     for (const row of rows) row.values[data].userEnteredFormat = {

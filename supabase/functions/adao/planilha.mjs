@@ -109,10 +109,10 @@ export async function lerBase(acao, env) {
   const setores = cadastroSetores.filter(r => r[0]).map(([codigo, nome]) => ({ codigo: String(codigo), nome }));
   if (!completo) return { ...catalogoOperacional(produtos, setores, operadores), inventarioAtivo: ativo };
   const movimentos = historico.filter(r => r[0]).map(([
-    id, pedido, serial, tipo, setor, destino, codigo, descricao, categoria, unidade, quantidade, , , saldo, , operador,
+    id, pedido, serial, tipo, setor, destino, codigo, descricao, categoria, unidade, quantidade, variacao, , saldo, , operador,
   ]) => ({
     id, pedido, data: new Date(Math.round((serial - 25569) * 86400000)).toISOString().slice(0, 19),
-    tipo, setor: setor || '', destino: destino || '', codigo: String(codigo), descricao, categoria, unidade, quantidade, saldo,
+    tipo, setor: setor || '', destino: destino || '', codigo: String(codigo), descricao, categoria, unidade, quantidade, variacao, saldo,
     operador: operador || '',
   }));
   const inventarios = abasInventario.filter(r => r[0]).map(([id, nome, aberto, status, encerrado]) => ({

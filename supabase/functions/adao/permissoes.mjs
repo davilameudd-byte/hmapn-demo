@@ -6,6 +6,7 @@ const operacoes = new Map([
   ['grade', ['gestor']],
   ['contagem', ['gestor', 'colaborador']],
   ['inventario', ['gestor']],
+  ['ajuste', ['gestor']],
 ]);
 
 export function podeExecutar(perfil, acao) {

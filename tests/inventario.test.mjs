@@ -104,3 +104,66 @@ test('série histórica ordena os inventários pela abertura', () => {
   };
   assert.deepEqual(historicoInventarios(base).map(h => [h.nome, h.acuracia]), [['Dez', 0], ['Jan', 100]]);
 });
+
+import { ajustarEstoque } from '../supabase/functions/adao/inventario.mjs';
+import { registrar } from '../supabase/functions/adao/movimentacao.mjs';
+
+async function cenarioAjuste() {
+  const p = criarPlanilha();
+  await gerirInventario(p, { acao: 'abrir', id: id(20), nome: 'Dezembro' });
+  // MAT-001: sistema 40, contado 38 (falta 2). MAT-002: sistema 30, contado 30 (confere).
+  await registrarContagem(p, { id: id(21), codigo: 'MAT-001', linhas: [{ quantidade: 30, lote: 'A' }, { quantidade: 8, lote: 'B' }] });
+  await registrarContagem(p, { id: id(22), codigo: 'MAT-002', linhas: [{ quantidade: 30 }] });
+  return p;
+}
+
+test('ajuste aplica a diferença da contagem e grava lançamento AJUSTE rastreável', async () => {
+  const p = await cenarioAjuste();
+  const r = await ajustarEstoque(p, { id: id(23), inventario: id(20), codigos: ['MAT-001'] }, 'gestor@x.test');
+  assert.deepEqual(r, { ok: true, id: id(23), itens: 1 });
+  assert.equal(p.abas.Produtos[0][5], 38);
+  assert.equal(p.abas.Produtos[0][4], 40, 'saldo inicial não muda');
+  const pedido = p.abas.Pedidos.at(-1), mov = p.abas.Movimentos.at(-1);
+  assert.deepEqual([pedido[2], pedido[3], pedido[4], pedido[9]], ['AJUSTE', id(20), 'Inventário: Dezembro', 'gestor@x.test']);
+  assert.deepEqual([mov[3], mov[4], mov[10], mov[11], mov[12], mov[13]], ['AJUSTE', id(21), 2, -2, 40, 38]);
+});
+
+test('ajuste preserva as saídas feitas depois da contagem', async () => {
+  const p = await cenarioAjuste();
+  await registrar(p, { id: id(24), tipo: 'SAIDA', setor: 'SET-02', itens: [{ codigo: 'MAT-001', quantidade: 5 }] });
+  assert.equal(p.abas.Produtos[0][5], 35);
+  await ajustarEstoque(p, { id: id(25), inventario: id(20), codigos: ['MAT-001'] });
+  assert.equal(p.abas.Produtos[0][5], 33, '35 atuais − 2 de divergência');
+});
+
+test('não ajusta duas vezes a mesma contagem, ignora o que confere e repete sem duplicar', async () => {
+  const p = await cenarioAjuste();
+  await assert.rejects(ajustarEstoque(p, { id: id(26), inventario: id(20), codigos: ['MAT-002'] }), /Nenhuma divergência/);
+  await ajustarEstoque(p, { id: id(27), inventario: id(20), codigos: ['MAT-001', 'MAT-002'] });
+  assert.equal(p.abas.Movimentos.filter(m => m[3] === 'AJUSTE').length, 1);
+  assert.deepEqual(await ajustarEstoque(p, { id: id(27), inventario: id(20), codigos: ['MAT-001'] }), { ok: true, id: id(27), itens: 1 });
+  await assert.rejects(ajustarEstoque(p, { id: id(28), inventario: id(20), codigos: ['MAT-001'] }), /já foi ajustado/);
+  assert.equal(p.abas.Produtos[0][5], 38);
+});
+
+test('ajuste recusa saldo negativo, material sem contagem e é só da gestão', async () => {
+  const p = await cenarioAjuste();
+  await registrar(p, { id: id(29), tipo: 'SAIDA', setor: 'SET-02', itens: [{ codigo: 'MAT-001', quantidade: 39 }] });
+  await assert.rejects(ajustarEstoque(p, { id: id(30), inventario: id(20), codigos: ['MAT-001'] }), /negativo/);
+  await assert.rejects(ajustarEstoque(p, { id: id(31), inventario: id(20), codigos: ['NAO'] }), /sem contagem/);
+  assert.ok(podeExecutar('gestor', 'ajuste'));
+  assert.ok(!podeExecutar('colaborador', 'ajuste'));
+});
+
+test('indicadores marcam o material ajustado e o ajuste não entra como consumo', async () => {
+  const { medir } = await import('../logistica.js');
+  const base = {
+    produtos: [{ codigo: 'A', unidade: 'CX', saldo: 8 }],
+    contagens: [c('k1', 'I1', 'A', 10, 8, 'Ana', '2026-12-07T09:00:00')],
+    movimentos: [{ pedido: 'P', data: '2026-12-07T10:00:00', tipo: 'AJUSTE', setor: 'k1', destino: 'Inventário: Dez', codigo: 'A', unidade: 'CX', quantidade: 2 }],
+  };
+  assert.equal(medirInventario(base, 'I1').itens[0].ajustado, true);
+  const m = medir(base, { de: '2026-11-08', ate: '2026-12-07' }, '2026-12-07');
+  assert.equal(m.entradas + m.saidas, 0);
+  assert.equal(m.estoque[0].cmd, 0);
+});

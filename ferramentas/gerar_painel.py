@@ -5,7 +5,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 PAINEL_JS = ROOT / "painel.js"
-MODULOS = ("logistica.js", "graficos.js", "acesso-web.js", "unificado.js")
+MODULOS = ("logistica.js", "graficos.js", "excel.js", "acesso-web.js", "unificado.js")
 
 
 def montar():

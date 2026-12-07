@@ -30,6 +30,7 @@ export function medir(base, {de, ate, setor, referenciaEstoque = {de,ate}}, data
   const pedidosSerie = new Set(), recentes = [];
   let linhas = 0;
   for (const m of base.movimentos) {
+    if (m.tipo === 'AJUSTE') continue; // ajuste de inventário corrige saldo, não é entrada nem consumo
     const dia = m.data.slice(0,10);
     const ehSaida = m.tipo === 'SAIDA';
     if (ehSaida && dia >= referencia.primeiro && dia <= referencia.ultimo) {
@@ -105,10 +106,11 @@ export function lerGrade(texto) {
 // Divergência = (contado − sistema) ÷ sistema; acurácia = materiais sem diferença ÷ materiais contados.
 export function medirInventario(base, inventarioId) {
   const custos = new Map(base.produtos.map(p => [String(p.codigo), p.custo]));
+  const ajustadas = new Set((base.movimentos || []).filter(m => m.tipo === 'AJUSTE').map(m => String(m.setor)));
   const doInventario = (base.contagens || []).filter(c => c.inventario === inventarioId);
   const porContagem = new Map();
   for (const c of doInventario) {
-    const atual = porContagem.get(c.contagem) || {codigo:c.codigo, descricao:c.descricao, unidade:c.unidade,
+    const atual = porContagem.get(c.contagem) || {contagem:c.contagem, codigo:c.codigo, descricao:c.descricao, unidade:c.unidade,
       sistema:c.sistema, data:c.data, operador:c.operador, contado:0, lotes:[]};
     atual.contado += c.contado;
     atual.lotes.push({lote:c.lote, validade:c.validade, quantidade:c.contado});
@@ -125,7 +127,7 @@ export function medirInventario(base, inventarioId) {
     const diferenca = c.contado - c.sistema;
     const percentual = c.sistema > 0 ? diferenca / c.sistema * 100 : (c.contado > 0 ? 100 : 0);
     const custo = custos.get(c.codigo);
-    return {...c, diferenca, percentual, correto:diferenca === 0,
+    return {...c, diferenca, percentual, correto:diferenca === 0, ajustado:ajustadas.has(String(c.contagem)),
       valorDivergencia:Number.isFinite(custo) ? Math.abs(diferenca) * custo : null};
   }).sort((a,b) => Math.abs(b.percentual) - Math.abs(a.percentual) || a.descricao.localeCompare(b.descricao,'pt-BR'));
   const corretos = itens.filter(i => i.correto).length;
