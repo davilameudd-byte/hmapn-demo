@@ -1,30 +1,42 @@
-import { antes, dobrar, hoje, lerGrade, medir, numero } from './logistica.js?v=2';
+import { antes, dobrar, hoje, lerGrade, medir, numero } from './logistica.js?v=3';
 import { graficos } from './graficos.js?v=2';
-import { driveDireto, urlAceita } from './conexao-drive.js?v=2';
-import { entrarWeb, materialAposLogin, recuperarAcessoWeb, sairWeb, usaLoginWeb } from './acesso-web.js?v=1';
+import { entrarWeb, materialAposLogin, painelPublicado, recuperarAcessoWeb, sairWeb, usaLoginWeb } from './acesso-web.js?v=2';
 
 const $ = id => document.getElementById(id);
 const grafo = graficos(numero);
-const hospedado = document.documentElement.dataset.hmapnHospedado === 'sim';
 const telas = {
   gestao:['Almoxarifado','Controle logístico'], saidas:['Distribuição','Consumo por setor'],
   etiquetas:['Materiais','Gerador de etiquetas'], estoque:['Almoxarifado','Controle de materiais'], movimentar:['Operação','Entradas e saídas']
 };
-const capturar = h => { try { return sessionStorage.getItem(h); } catch (_) { return null; } };
-const gravar = (h,v) => { try { sessionStorage.setItem(h,v); } catch (_) {} };
+// Pedido sem resposta do servidor fica guardado no navegador para ser reenviado com o mesmo código,
+// mesmo depois de recarregar a página. O servidor reconhece o código e não duplica o lançamento.
+const CHAVE_PENDENTE = 'hmapn-pedido-pendente';
+const guardarPendente = pedido => { try {
+  if (pedido) localStorage.setItem(CHAVE_PENDENTE, JSON.stringify(pedido)); else localStorage.removeItem(CHAVE_PENDENTE);
+} catch (_) {} };
+const lerPendente = () => { try { return JSON.parse(localStorage.getItem(CHAVE_PENDENTE) || 'null'); } catch (_) { return null; } };
 let base, fonte, rubrica, consulta, geracao = 0, pagina = 'gestao', tipo = 'SAIDA';
 let enviando = false, pendente = null;
-let dias = 30;
+let dias = 30, periodoConsumo;
 let codigoLido = '', estoqueVisivel = [];
+let entradaVisao, entradaConsumo, transicaoAbas;
+let permiteAnimar = false;
+window.gsap?.matchMedia().add('(prefers-reduced-motion: no-preference)', () => {
+  permiteAnimar = true;
+  return () => {
+    permiteAnimar = false;
+    cancelarEntradas();
+    cancelarTransicaoAbas();
+  };
+});
+window.addEventListener('beforeprint', () => {
+  cancelarEntradas();
+  cancelarTransicaoAbas();
+});
 const carrinho = new Map();
 const unidade = u => u === 'SEM_UNIDADE' ? 'Sem unidade' : u;
 const relogio = new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',timeStyle:'medium'});
 const dataBR = d => d.split('-').reverse().join('/');
-const fonteInicial = new URLSearchParams(location.hash.slice(1)).get('conectar');
-if (fonteInicial && urlAceita(fonteInicial)) {
-  gravar('hmapn-link-drive',fonteInicial);
-  history.replaceState(null,'',location.pathname + location.search);
-}
 
 function mensagem(texto, tipo = '') {
   $('status').textContent = texto;
@@ -62,12 +74,18 @@ function seletor(el, opcoes, padrao) {
   el.replaceChildren(new Option(padrao,''), ...opcoes.map(x=>new Option(x.nome,x.codigo)));
   if (opcoes.some(x=>x.codigo===valor)) el.value=valor;
 }
-function pares(lo,hi) {
-  $('de').value=lo;
-  $('ate').value=hi;
+function definirPeriodo(de, ate) {
+  periodoConsumo = {de,ate};
+  $('de').value=de;
+  $('ate').value=ate;
+  $('erro-filtros').hidden=true;
+  document.querySelectorAll('[data-dias]').forEach(botao=>botao.setAttribute('aria-pressed', Number(botao.dataset.dias)===dias));
 }
 function datasAutomaticas() {
-  if (dias) { const atual=hoje(); pares(antes(atual,dias-1),atual); }
+  if (dias) { const atual=hoje(); definirPeriodo(antes(atual,dias-1),atual); }
+}
+function periodoReferenciaEstoque(ate = hoje()) {
+  return {de:antes(ate,29),ate};
 }
 function selecionarPrimeiro(el, opcoes) {
   const atual = el.value;
@@ -88,40 +106,51 @@ function indicadoresEstoque(itens) {
 }
 const moeda = v => v == null ? '—' : v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const custoUnitario = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:6});
-let gruposEstoque = {}, grupoAberto;
+let gruposEstoque = {}, grupoAberto, cartaoDetalhe;
 
 function mostrarDetalheEstoque() {
   const termo = dobrar($('busca-detalhe-estoque').value.trim());
   const materiais = gruposEstoque[grupoAberto].filter(p=>
     dobrar(p.codigo+' '+p.descricao+' '+p.categoria).includes(termo));
+  if (grupoAberto === 'total-saidas') materiais.sort((a,b)=>a.cobertura-b.cobertura);
   $('contagem-detalhe-estoque').textContent=numero(materiais.length)+' de '+numero(gruposEstoque[grupoAberto].length)+' materiais';
-  tabela('lista-detalhe-estoque',[
-    'Código','Material','Categoria','Unidade','Saldo inicial','Saldo atual',
-    'Custo médio unitário','Valor em estoque','CMD','CMM estimado','Cobertura (dias)'
-  ],materiais.map(p=>[
-    p.codigo,p.descricao,p.categoria,unidade(p.unidade),numero(p.inicial),numero(p.saldo),
-    Number.isFinite(p.custo)?custoUnitario.format(p.custo):'—',
-    Number.isFinite(p.custo)?moeda(p.custo*p.saldo):'—',
-    numero(p.cmd),numero(p.cmm),numero(p.cobertura)
-  ]));
+  const colunas = [
+    ['Material',p=>p.descricao],
+    ['Saldo atual',p=>numero(p.saldo)+' '+unidade(p.unidade)],
+    ['Cobertura',p=>p.cobertura==null?'—':numero(p.cobertura)+' dias']
+  ];
+  if ($('colunas-detalhe-estoque').checked) colunas.push(
+    ['Código',p=>p.codigo],['Categoria',p=>p.categoria],['Saldo inicial',p=>numero(p.inicial)],
+    ['Custo médio unitário',p=>Number.isFinite(p.custo)?custoUnitario.format(p.custo):'—'],
+    ['Valor em estoque',p=>Number.isFinite(p.custo)?moeda(p.custo*p.saldo):'—'],
+    ['CMD',p=>numero(p.cmd)],['CMM estimado',p=>numero(p.cmm)]
+  );
+  tabela('lista-detalhe-estoque',colunas.map(([titulo])=>titulo),materiais.map(p=>colunas.map(([,valor])=>valor(p))));
 }
 for (const cartao of document.querySelectorAll('[data-estoque]')) {
   cartao.onclick=()=>{
     grupoAberto=cartao.dataset.estoque;
     $('titulo-detalhe-estoque').textContent=cartao.querySelector('span').textContent;
     $('busca-detalhe-estoque').value='';
+    $('colunas-detalhe-estoque').checked=grupoAberto==='total-entradas';
     mostrarDetalheEstoque();
     $('lista-detalhe-estoque').scrollTo(0,0);
+    cartaoDetalhe=cartao;
     $('detalhe-estoque').showModal();
   };
 }
 $('busca-detalhe-estoque').oninput=mostrarDetalheEstoque;
+$('colunas-detalhe-estoque').onchange=mostrarDetalheEstoque;
+$('detalhe-estoque').addEventListener('close',()=>{
+  cartaoDetalhe?.focus({preventScroll:true});
+  cartaoDetalhe=undefined;
+});
 
-function mostrar() {
+function mostrar({ animarConsumo = false } = {}) {
   if (!base) return;
-  const de=$('de').value, ate=$('ate').value, setor=$('setor-filtro').value;
-  if (!de || !ate || de > ate) return;
-  const a=medir(base,{de,ate,setor});
+  const {de,ate}=periodoConsumo;
+  const setor=$('setor-filtro').value, atual=hoje();
+  const a=medir(base,{de,ate,setor,referenciaEstoque:periodoReferenciaEstoque(atual)},atual);
   const precos = new Map(a.estoque.map(p=>[p.codigo,p.custo]));
   const categorias = new Map(), custos = new Map(), semPreco = new Set();
   const precificados = a.estoque.filter(p=>Number.isFinite(p.custo));
@@ -143,7 +172,9 @@ function mostrar() {
   $('total-entradas').textContent=moeda(precificados.length?Array.from(categorias.values()).reduce((a,b)=>a+b,0):null);
   $('total-entradas').nextElementSibling.textContent=precificados.length===a.estoque.length?'Saldo × custo médio':precificados.length+' de '+a.estoque.length+' materiais com custo';
   if ($('detalhe-estoque').open) mostrarDetalheEstoque();
-  $('janela-analise').textContent=dataBR(de)+' a '+dataBR(ate);
+  const recorte=$('setor-filtro').selectedOptions[0].textContent+' · '+dataBR(de)+' a '+dataBR(ate);
+  const mudouRecorte = $('recorte-gestao').textContent !== recorte;
+  $('recorte-gestao').textContent=$('recorte-saidas').textContent=recorte;
   $('janela-estoque').textContent='Cobertura atual em dias = saldo atual ÷ consumo médio diário.';
   const rankingValor=(id,lista)=>grafo.ranking($(id),lista.sort((x,y)=>y.valor-x.valor).slice(0,10),'',null,moeda);
   rankingValor('serie',a.setores.filter(s=>custos.has(s.codigo)).map(s=>({nome:s.nome+(semPreco.has(s.codigo)?' (parcial)':''),valor:custos.get(s.codigo)})));
@@ -173,10 +204,75 @@ function mostrar() {
   });
   tabela('estoque',['Código','Material','Categoria','Unidade','Saldo','CMD geral','CMM estimado','Saldo em dias'],estoqueVisivel
     .map(x=>[x.codigo,x.descricao,x.categoria,unidade(x.unidade),x.saldo,numero(x.cmd),numero(x.cmm),numero(x.cobertura)]));
-
+  if (animarConsumo && mudouRecorte && permiteAnimar) animarRecorte();
 }
-function navegar(nome) {
+function cancelarEntradas() {
+  entradaVisao?.revert();
+  entradaConsumo?.revert();
+  entradaVisao = undefined;
+  entradaConsumo = undefined;
+}
+
+function animarBarras(alvo, linhaDoTempo, inicio) {
+  const barras = alvo.querySelectorAll('.ranking-barra');
+  if (!barras.length) return;
+  linhaDoTempo.from(barras, {
+    scaleX: 0, duration: 0.46, ease: 'power3.out', stagger: { amount: 0.16 },
+    clearProps: 'transform'
+  }, inicio);
+}
+
+function animarEntradaVisao({ moverPainel = true } = {}) {
+  if (!permiteAnimar || document.body.classList.contains('leitura-qr')) return;
+  const alvo = $('visao-' + pagina);
+  entradaVisao = window.gsap.timeline({ onComplete: () => { entradaVisao = undefined; } });
+  if (moverPainel) {
+    entradaVisao.from(alvo, {
+      y: 16, opacity: 0.25, duration: 0.36, ease: 'power3.out', clearProps: 'transform,opacity'
+    });
+  }
+  animarBarras(alvo, entradaVisao, moverPainel ? 0.12 : 0);
+}
+
+function animarRecorte() {
+  const alvo = pagina === 'gestao' ? $('serie') : pagina === 'saidas' ? $('resultado-consumo') : null;
+  if (!alvo || $('app').hidden) return;
+  entradaConsumo?.revert();
+  entradaConsumo = window.gsap.timeline({ onComplete: () => { entradaConsumo = undefined; } });
+  entradaConsumo.from(alvo, { y: 6, opacity: 0.45, duration: 0.26, clearProps: 'transform,opacity' });
+  animarBarras(alvo, entradaConsumo, 0.04);
+}
+
+function cancelarTransicaoAbas() {
+  const anterior = transicaoAbas;
+  transicaoAbas = undefined;
+  anterior?.skipTransition();
+}
+
+function trocarAba(nome) {
+  const interrompeu = Boolean(transicaoAbas);
+  cancelarTransicaoAbas();
+  if (nome === pagina || !permiteAnimar || $('app').hidden || !document.startViewTransition || interrompeu) {
+    navegar(nome);
+    return;
+  }
+  cancelarEntradas();
+  const troca = document.startViewTransition(() => {
+    if (transicaoAbas === troca) navegar(nome, { animar: false });
+  });
+  transicaoAbas = troca;
+  troca.ready.then(() => {
+    if (transicaoAbas === troca) animarEntradaVisao({ moverPainel: false });
+  }).catch(() => {});
+  troca.finished.finally(() => {
+    if (transicaoAbas === troca) transicaoAbas = undefined;
+  }).catch(() => {});
+}
+
+function navegar(nome, { animar = true } = {}) {
   if (fonte?.perfil === 'colaborador' && nome !== 'movimentar') return;
+  const mudouVisao = nome !== pagina || document.body.classList.contains('leitura-qr');
+  if (mudouVisao || !animar) cancelarEntradas();
   document.body.classList.remove('leitura-qr');
   pagina=nome;
   if (nome==='etiquetas' && base) mostrar();
@@ -188,7 +284,9 @@ function navegar(nome) {
     if (botao.dataset.pagina===nome) botao.setAttribute('aria-current','page');
     else botao.removeAttribute('aria-current');
   }
-  $('filtros').hidden=nome==='movimentar'||nome==='etiquetas';
+  const recorte = $('recorte-'+nome);
+  if (recorte && recorte.previousElementSibling !== $('filtros')) recorte.before($('filtros'));
+  if (animar && mudouVisao && !$('app').hidden) animarEntradaVisao();
   if(nome==='etiquetas' && $('status').classList.contains('acao')) mensagem('');
 }
 
@@ -233,7 +331,12 @@ function exibirCarrinho() {
     lista.append(li);
   }
   $('carrinho').replaceChildren(carrinho.size?lista:elemento('p','Adicione os materiais que fazem parte do pedido.'));
-  $('confirmar').disabled=enviando||(!pendente&&(!carrinho.size||(tipo==='SAIDA'&&!$('destino').value)));
+  const exigeOperador = (base?.operadores?.length||0) > 0;
+  $('campo-operador').hidden = !exigeOperador;
+  $('operador').required = exigeOperador;
+  $('operador').disabled = !!pendente||enviando;
+  $('confirmar').disabled=enviando||(!pendente&&(!carrinho.size||(tipo==='SAIDA'&&!$('destino').value)||(exigeOperador&&!$('operador').value)));
+  $('descartar-pendente').hidden=!pendente||enviando;
   $('confirmar').textContent=enviando?'Confirmando…':pendente?'Reenviar o mesmo pedido':tipo==='SAIDA'?'Confirmar saída':'Confirmar entrada';
   for (const el of $('adicionar').elements) el.disabled=!!pendente||enviando;
   $('modo-saida').disabled=$('modo-entrada').disabled=!!pendente||enviando;
@@ -258,18 +361,23 @@ async function atualizar() {
       base=dados;
       seletor($('setor-filtro'),base.setores,'Todos os setores');
       seletor($('destino'),base.setores,'Selecione o setor');
+      seletor($('operador'),(base.operadores||[]).map(nome=>({codigo:nome,nome})),'Selecione seu nome');
+      if (rubrica==='web' && !pendente && !enviando) restaurarPendente();
       $('inicio').hidden=true;
+      const abriuPainel = $('app').hidden;
       $('app').hidden=false;
-      $('abrir-conexao').hidden=hospedado;
+
       $('modo').textContent=rubrica==='demo'?'Demonstração':'Google Planilhas';
       $('fonte').textContent=rubrica==='demo'?'Dados fictícios':'Planilha Adão conectada';
       datasAutomaticas();
       mostrar();
       produtos();
       if(!$('carrinho').querySelector('input'))exibirCarrinho();
+      mostrarLancamentos();
+      if (abriuPainel) animarEntradaVisao();
       if (!$('status').classList.contains('acao')) mensagem(rubrica==='demo'
         ? 'Demonstração com dados fictícios. Os lançamentos ficam nesta aba.'
-        : 'Drive atualizado às '+relogio.format(new Date(base.atualizado)));
+        : 'Planilha Adão atualizada às '+relogio.format(new Date(base.atualizado)));
     } catch (erro) {
       if (ciclo===geracao) mensagem(erro.message,'erro');
       throw erro;
@@ -280,17 +388,19 @@ async function atualizar() {
   return consulta;
 }
 
+const agoraLocal = () => new Date().toLocaleString('sv-SE',{timeZone:'America/Sao_Paulo'}).replace(' ','T');
 function criarExemplo() {
   const p=[
-    {codigo:'D-101',descricao:'Luva de demonstração',categoria:'EPI',unidade:'CX',inicial:52,saldo:52},
-    {codigo:'D-102',descricao:'Gaze de demonstração',categoria:'Curativos',unidade:'PCT',inicial:80,saldo:80},
-    {codigo:'D-103',descricao:'Máscara de demonstração',categoria:'EPI',unidade:'UN',inicial:120,saldo:120},
-    {codigo:'D-104',descricao:'Esparadrapo de demonstração',categoria:'Curativos',unidade:'UN',inicial:20,saldo:20},
-    {codigo:'D-105',descricao:'Seringa de demonstração',categoria:'Assistencial',unidade:'CX',inicial:18,saldo:18},
-    {codigo:'D-106',descricao:'Atadura de demonstração',categoria:'Curativos',unidade:'PCT',inicial:40,saldo:40},
-    {codigo:'D-107',descricao:'Touca de demonstração',categoria:'EPI',unidade:'PCT',inicial:36,saldo:36}
+    {codigo:'D-101',descricao:'Luva de demonstração',categoria:'EPI',unidade:'CX',inicial:52,saldo:52,custo:24},
+    {codigo:'D-102',descricao:'Gaze de demonstração',categoria:'Curativos',unidade:'PCT',inicial:80,saldo:80,custo:5.5},
+    {codigo:'D-103',descricao:'Máscara de demonstração',categoria:'EPI',unidade:'UN',inicial:120,saldo:120,custo:0.8},
+    {codigo:'D-104',descricao:'Esparadrapo de demonstração',categoria:'Curativos',unidade:'UN',inicial:20,saldo:20,custo:7.4},
+    {codigo:'D-105',descricao:'Seringa de demonstração',categoria:'Assistencial',unidade:'CX',inicial:18,saldo:18,custo:21},
+    {codigo:'D-106',descricao:'Atadura de demonstração',categoria:'Curativos',unidade:'PCT',inicial:40,saldo:40,custo:6.8},
+    {codigo:'D-107',descricao:'Touca de demonstração',categoria:'EPI',unidade:'PCT',inicial:36,saldo:36,custo:8}
   ];
   const setores=[{codigo:'A',nome:'Setor A'},{codigo:'B',nome:'Setor B'},{codigo:'C',nome:'Setor C'}];
+  const operadores=['Operador 1','Operador 2'];
   const movimentos=[], confirmados=new Map();
   function pedido(dados, dia=hoje()) {
     if (confirmados.has(dados.id)) return confirmados.get(dados.id);
@@ -302,7 +412,8 @@ function criarExemplo() {
       const item=p.find(y=>x.codigo===y.codigo);
       item.saldo+=variacao*x.quantidade;
       movimentos.push({...item,quantidade:x.quantidade,id:dados.id+'-'+(i+1),pedido:dados.id,
-        data:dia+'T12:00:00',tipo:dados.tipo,setor:dados.setor,destino:setores.find(s=>s.codigo===dados.setor)?.nome||''});
+        data:dia?dia+'T12:00:00':agoraLocal(),tipo:dados.tipo,setor:dados.setor,destino:setores.find(s=>s.codigo===dados.setor)?.nome||'',
+        operador:dados.operador||operadores[i%2]});
     }
     const resposta={ok:true,id:dados.id,itens:dados.itens.length};
     confirmados.set(dados.id,resposta);
@@ -319,8 +430,8 @@ function criarExemplo() {
   return {
     fechar(){},
     async pedir(acao,dados) {
-      if(acao==='base') return {produtos:p,setores,movimentos,atualizado:new Date().toISOString()};
-      if(acao==='pedido') return pedido(dados);
+      if(acao==='base') return {produtos:p,setores,operadores,movimentos,atualizado:new Date().toISOString()};
+      if(acao==='pedido') return pedido(dados,null);
       const novas=dados.filter(x=>!p.some(y=>y.codigo===x.codigo));
       p.push(...novas.map(x=>({...x,descricao:x.descricao||x.codigo,unidade:x.unidade?.toUpperCase()||'SEM_UNIDADE',
         categoria:x.categoria||'Sem categoria',inicial:x.quantidade,saldo:x.quantidade})));
@@ -337,11 +448,12 @@ async function iniciar(nova, modo) {
   for (const botao of $('menu').querySelectorAll('[data-pagina]')) {
     botao.hidden = nova.perfil === 'colaborador' && botao.dataset.pagina !== 'movimentar';
   }
-  $('abrir-exemplo').hidden = hospedado || Boolean(nova.perfil);
+  $('abrir-exemplo').hidden = Boolean(nova.perfil);
   $('sair-web').hidden = !nova.perfil;
   if (nova.perfil === 'colaborador') navegar('movimentar');
   rubrica=modo;
   base=null;
+  cancelarEntradas();
   $('app').hidden=true;
   $('inicio').hidden=false;
   $('modo').textContent='Conectando';
@@ -350,56 +462,49 @@ async function iniciar(nova, modo) {
   pendente=null;
   mensagem(modo==='demo'?'Carregando demonstração…':'Aguardando a conexão com o Google…');
   try { await atualizar(); }
-  catch (_) { if (!hospedado && modo!=='demo'&&!nova.perfil&&!$('conexao').open) $('conexao').showModal(); }
+  catch (_) {}
 }
 function abrirConexao() {
-  if (enviando || pendente) { mensagem('Conclua a confirmação do pedido antes de mudar de conexão.','erro');return; }
-  if (hospedado) { atualizar().catch(()=>{});return; }
-  if (usaLoginWeb()) {
-    if (fonte?.perfil) atualizar().catch(()=>{});
-    else entrarWeb().catch(erro=>mensagem(erro.message,'erro'));
-    return;
-  }
-  const guardado = capturar('hmapn-link-drive');
-  if (guardado && urlAceita(guardado)) {
-    location.assign(guardado+'?pagina=indicadores');
-    return;
-  }
-  $('url-drive').value='';
-  $('url-drive').setCustomValidity('');
-  $('conexao').showModal();
+  if (enviando) { mensagem('Aguarde a confirmação do pedido.','erro');return; }
+  if (!usaLoginWeb()) { location.assign(painelPublicado);return; }
+  if (fonte?.perfil) atualizar().catch(()=>{});
+  else entrarWeb().catch(erro=>mensagem(erro.message,'erro'));
 }
 
 for (const id of ['abrir-conexao','conectar-inicio']) $(id).onclick=abrirConexao;
-$('fechar-conexao').onclick=()=>$('conexao').close();
-$('conectar-form').onsubmit=evento=>{
-  evento.preventDefault();
-  const link=$('url-drive').value.trim();
-  if (!urlAceita(link)) { $('url-drive').setCustomValidity('Use o link /exec do aplicativo HMAPN.'); $('url-drive').reportValidity(); return; }
-  gravar('hmapn-link-drive',link);
-  location.assign(link+'?pagina=indicadores');
-};
-$('url-drive').oninput=()=> $('url-drive').setCustomValidity('');
 $('abrir-exemplo').onclick=()=>iniciar(criarExemplo(),'demo');
 $('sair-web').onclick=()=>{
   if (enviando || pendente) { mensagem('Conclua a confirmação do pedido antes de sair.','erro');return; }
   sairWeb().catch(erro=>mensagem(erro.message,'erro'));
 };
-$('menu').onclick=evento=>{const botao=evento.target.closest('[data-pagina]');if (botao) navegar(botao.dataset.pagina);};
+$('menu').onclick=evento=>{const botao=evento.target.closest('[data-pagina]');if (botao) trocarAba(botao.dataset.pagina);};
 $('filtros').onsubmit=evento=>{
   evento.preventDefault();
-  if($('de').value>$('ate').value){mensagem('A data inicial deve ser anterior ou igual à final.','erro');return;}
-  mostrar();
+  const de=$('de').value, ate=$('ate').value;
+  if(de>ate){
+    $('erro-filtros').textContent='A data inicial deve ser anterior ou igual à final.';
+    $('erro-filtros').hidden=false;
+    return;
+  }
+  definirPeriodo(de,ate);
+  mostrar({animarConsumo:true});
 };
-$('setor-filtro').onchange=mostrar;
+$('setor-filtro').onchange=()=>mostrar({animarConsumo:true});
 for(const id of ['de','ate']) $(id).oninput=()=>{dias=0;};
-document.querySelectorAll('[data-dias]').forEach(btn=>btn.onclick=()=>{dias=Number(btn.dataset.dias);datasAutomaticas();mostrar();});
+document.querySelectorAll('[data-dias]').forEach(btn=>btn.onclick=()=>{dias=Number(btn.dataset.dias);datasAutomaticas();mostrar({animarConsumo:true});});
 for(const id of ['busca-consumo','busca-estoque']) $(id).oninput=mostrar;
 $('material-estoque').onchange=()=>indicadoresEstoque(estoqueVisivel);
 
 $('busca-produto').oninput=produtos;
 $('produto').onchange=exibirSaldo;
 $('destino').onchange=exibirCarrinho;
+$('operador').onchange=exibirCarrinho;
+$('descartar-pendente').onclick=()=>{
+  if (enviando || !pendente) return;
+  if (!confirm('Descartar este pedido? Se ele já tiver sido gravado, continua na planilha. Confira em "Últimos lançamentos".')) return;
+  pendente=null; guardarPendente(null); carrinho.clear(); exibirCarrinho();
+  mensagem('Pedido pendente descartado.');
+};
 $('modo-saida').onclick=()=>trocarTipo('SAIDA');
 $('modo-entrada').onclick=()=>trocarTipo('ENTRADA');
 $('adicionar').onsubmit=evento=>{
@@ -421,15 +526,20 @@ $('adicionar').onsubmit=evento=>{
 };
 $('confirmar').onclick=async()=>{
   if ($('confirmar').disabled || !fonte) return;
-  pendente ||= {id:crypto.randomUUID(),tipo,setor:tipo==='SAIDA'?$('destino').value:'',itens:[...carrinho].map(([codigo,quantidade])=>({codigo,quantidade}))};
+  pendente ||= {id:crypto.randomUUID(),tipo,setor:tipo==='SAIDA'?$('destino').value:'',operador:$('operador').value,
+    itens:[...carrinho].map(([codigo,quantidade])=>({codigo,quantidade}))};
+  if (rubrica==='web') guardarPendente(pendente);
   enviando=true;
   exibirCarrinho();
   try {
     const r=await fonte.pedir('pedido',pendente);
+    const enviado=pendente;
     pendente=null;
+    guardarPendente(null);
     if (!r.ok) { mensagem(r.mensagem,'erro');return; }
     carrinho.clear();
-    mensagem((tipo==='SAIDA'?'Saída':'Entrada')+' registrada. '+numero(r.itens)+' materiais no pedido.','acao');
+    $('operador').value='';
+    mensagem((enviado.tipo==='SAIDA'?'Saída':'Entrada')+' registrada'+(enviado.operador?' por '+enviado.operador:'')+'. '+numero(r.itens)+(r.itens===1?' material':' materiais')+' no pedido.','acao');
     if (consulta) await consulta.catch(()=>{});
     await atualizar().catch(()=>{});
   } catch (erro) {
@@ -456,12 +566,7 @@ $('grade').onsubmit=async evento=>{
 
 datasAutomaticas();
 if(location.hash==='#saidas') navegar('saidas');
-if (hospedado) {
-  $('abrir-exemplo').hidden=true;
-  $('abrir-conexao').textContent='Atualizar dados';
-  $('conectar-inicio').textContent='Tentar novamente';
-  iniciar(driveDireto(), 'drive');
-} else if (usaLoginWeb()) {
+if (usaLoginWeb()) {
   const endereco = new URL(location.href);
   const abrirDireto = endereco.searchParams.get('abrir') === '1';
   if (abrirDireto) {
@@ -472,6 +577,7 @@ if (hospedado) {
   recuperarAcessoWeb().then(async acesso=>{
     if (!acesso) {
       if (abrirDireto) await entrarWeb();
+      else if (endereco.searchParams.get('cod')) mensagem('Entre com sua conta para ver a ficha do material '+endereco.searchParams.get('cod')+'.');
       return;
     }
     await iniciar(acesso, 'web');
@@ -511,7 +617,9 @@ function montarEtiqueta(estoque) {
   const inteiro = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0});
   const numeroFicha = n => n == null ? '—' : n > 0 && n < 1 ? '< 1' : inteiro.format(n);
   const u=unidade(p.unidade);
-  for(const linha of ['Saldo atual · '+numeroFicha(p.saldo)+' '+u,'CMD · '+numeroFicha(p.cmd)+' '+u+'/dia','CMM estimado · '+numeroFicha(p.cmm)+' '+u+'/30 dias','Saldo em dias · '+(p.cobertura==null?'Sem média':numeroFicha(p.cobertura)+' dias'),'Última saída · '+(saida?dataBR(saida.data.slice(0,10))+' '+saida.data.slice(11,16)+' · '+numeroFicha(saida.quantidade)+' '+unidade(saida.unidade)+' · '+saida.destino:'Sem registro'),('cmdReferencia' in p ? 'Fonte das médias · CONSUMO.xls' : 'Período das médias · '+dataBR($('de').value)+' a '+dataBR($('ate').value))]) etiqueta.append(elemento('div',linha));
+  const referencia=periodoReferenciaEstoque();
+  const origemMedias=p.origemCmd==='referencia' ? 'CMD da aba Referência de consumo · CMM = CMD × 30' : 'CMD pelas saídas de '+dataBR(referencia.de)+' a '+dataBR(referencia.ate)+' · CMM = CMD × 30';
+  for(const linha of ['Saldo atual · '+numeroFicha(p.saldo)+' '+u,'CMD · '+numeroFicha(p.cmd)+' '+u+'/dia','CMM estimado · '+numeroFicha(p.cmm)+' '+u+'/30 dias','Saldo em dias · '+(p.cobertura==null?'Sem média':numeroFicha(p.cobertura)+' dias'),'Última saída · '+(saida?dataBR(saida.data.slice(0,10))+' '+saida.data.slice(11,16)+' · '+numeroFicha(saida.quantidade)+' '+unidade(saida.unidade)+' · '+saida.destino:'Sem registro'),origemMedias]) etiqueta.append(elemento('div',linha));
   folha.append(etiqueta);
 }
 $('busca-etiqueta').oninput=mostrar;
@@ -536,8 +644,9 @@ function gerarFolha(estoque) {
   folha.replaceChildren();
   if(botao.disabled)return;
   folha.style.gridTemplateColumns='repeat('+colunas+', '+largura+'mm)';
-  const url=new URL(hospedado?document.documentElement.dataset.painelUrl:location.href);
-  url.hash='';url.search='';if(hospedado)url.searchParams.set('pagina','indicadores');
+  // QR sempre aponta para o endereço oficial, mesmo quando a folha é gerada em outra cópia do painel.
+  const url=new URL(usaLoginWeb()?location.href:painelPublicado);
+  url.hash='';url.search='';
   for(const codigo of codigos){
     url.searchParams.set('cod',codigo);
     const qr=qrcode(0,'M');qr.addData(url.href);qr.make();
@@ -554,13 +663,44 @@ function abrirFicha(codigo) {
   if(!codigo)return;
   codigoLido=codigo;
   $('busca-etiqueta').value=codigo;
-  navegar('etiquetas');
+  navegar('etiquetas', { animar: false });
   document.body.classList.add('leitura-qr');
   $('apenas-qr').hidden=false;
   if(base)mostrar();
   $('titulo').textContent='Ficha do material';
-  if(!hospedado && !base) iniciar(criarExemplo(),'demo');
+  if(!usaLoginWeb() && !base) iniciar(criarExemplo(),'demo');
   $('ficha-et').scrollIntoView({block:'center'});
 }
-if(hospedado) google.script.url.getLocation(loc=>abrirFicha(loc.parameter.cod));
-else if(!usaLoginWeb()) abrirFicha(new URLSearchParams(location.search).get('cod'));
+if(!usaLoginWeb()) abrirFicha(new URLSearchParams(location.search).get('cod'));
+
+function restaurarPendente() {
+  const salvo=lerPendente();
+  if (!salvo?.id || !Array.isArray(salvo.itens) || !salvo.itens.length) return;
+  pendente=salvo;
+  tipo=salvo.tipo==='ENTRADA'?'ENTRADA':'SAIDA';
+  $('campo-destino').hidden=tipo==='ENTRADA';
+  $('modo-saida').setAttribute('aria-pressed',tipo==='SAIDA');
+  $('modo-entrada').setAttribute('aria-pressed',tipo==='ENTRADA');
+  carrinho.clear();
+  for (const {codigo,quantidade} of salvo.itens) carrinho.set(codigo,quantidade);
+  $('destino').value=salvo.setor||'';
+  $('operador').value=salvo.operador||'';
+  mensagem('Um pedido ficou sem confirmação do servidor. Clique em "Reenviar o mesmo pedido": se ele já foi gravado, não será duplicado.','erro');
+}
+
+// Últimos pedidos com quem lançou, para conferência pela gestão.
+function mostrarLancamentos() {
+  const area=$('lancamentos');
+  const pedidos=new Map();
+  for (const m of base?.movimentos||[]) {
+    const p=pedidos.get(m.pedido)||{data:m.data,tipo:m.tipo,destino:m.destino,itens:0,operador:m.operador};
+    p.itens++;
+    pedidos.set(m.pedido,p);
+  }
+  area.hidden=!pedidos.size;
+  if (!pedidos.size) return;
+  const recentes=[...pedidos.values()].reverse().sort((a,b)=>b.data.localeCompare(a.data)).slice(0,15);
+  tabela('lista-lancamentos',['Data','Tipo','Setor','Materiais','Lançado por'],recentes.map(p=>[
+    dataBR(p.data.slice(0,10))+' '+p.data.slice(11,16),p.tipo==='SAIDA'?'Saída':'Entrada',p.destino||'—',p.itens,p.operador||'Não informado'
+  ]));
+}

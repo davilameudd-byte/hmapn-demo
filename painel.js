@@ -1,0 +1,998 @@
+// Gerado por ferramentas/gerar_painel.py. Edite os módulos, não este arquivo.
+(() => {
+'use strict';
+const DIA = 86400000;
+const diaMs = s => Date.parse(s + 'T00:00:00Z');
+const formato = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 6 });
+const numero = n => n == null ? '—' : formato.format(n);
+const dobrar = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function hoje() {
+  const f = new Intl.DateTimeFormat('pt-BR', {timeZone:'America/Sao_Paulo', year:'numeric', month:'2-digit', day:'2-digit'});
+  const p = Object.fromEntries(f.formatToParts(new Date()).map(x=>[x.type,x.value]));
+  return p.year + '-' + p.month + '-' + p.day;
+}
+
+function antes(dia, dias) {
+  return new Date(diaMs(dia) - dias * DIA).toISOString().slice(0,10);
+}
+
+function intervaloObservado(inicio, de, ate, dataAtual) {
+  const primeiro = inicio && inicio > de ? inicio : de;
+  const ultimo = ate < dataAtual ? ate : dataAtual;
+  const dias = inicio && primeiro <= ultimo ? Math.round((diaMs(ultimo) - diaMs(primeiro)) / DIA) + 1 : 0;
+  return {primeiro,ultimo,dias};
+}
+
+function medir(base, {de, ate, setor, referenciaEstoque = {de,ate}}, dataAtual = hoje()) {
+  const inicio = base.movimentos.reduce((d, m) => !d || m.data.slice(0,10) < d ? m.data.slice(0,10) : d, '');
+  const {primeiro,ultimo,dias} = intervaloObservado(inicio,de,ate,dataAtual);
+  const referencia = intervaloObservado(inicio,referenciaEstoque.de,referenciaEstoque.ate,dataAtual);
+  const porSetor = new Map(), consumo = new Map(), usoGeral = new Map(), solicitados = new Map();
+  const entradas = new Set(), saidas = new Set(), serie = new Map();
+  const pedidosSerie = new Set(), recentes = [];
+  let linhas = 0;
+  for (const m of base.movimentos) {
+    const dia = m.data.slice(0,10);
+    const ehSaida = m.tipo === 'SAIDA';
+    if (ehSaida && dia >= referencia.primeiro && dia <= referencia.ultimo) {
+      const chaveMaterial = JSON.stringify([m.codigo, m.unidade]);
+      usoGeral.set(chaveMaterial, (usoGeral.get(chaveMaterial) || 0) + m.quantidade);
+    }
+    if (dia < de || dia > ultimo) continue;
+    if (setor && (!ehSaida || m.setor !== setor)) continue;
+    const grupo = dias > 45 ? dia.slice(0,7) : dia;
+    if (!serie.has(grupo)) serie.set(grupo, {grupo, entradas:0, saidas:0});
+    if (!pedidosSerie.has(m.pedido)) {
+      serie.get(grupo)[ehSaida?'saidas':'entradas']++;
+      pedidosSerie.add(m.pedido);
+    }
+    recentes.push(m);
+    if (!ehSaida) {
+      entradas.add(m.pedido);
+      continue;
+    }
+    linhas++;
+    saidas.add(m.pedido);
+    const material = solicitados.get(m.codigo) || {codigo:m.codigo, descricao:m.descricao, pedidos:new Set()};
+    material.pedidos.add(m.pedido);
+    solicitados.set(m.codigo, material);
+    if (!porSetor.has(m.setor)) porSetor.set(m.setor, {codigo:m.setor, nome:m.destino, pedidos:new Set(), linhas:0, volumes:new Map()});
+    const s = porSetor.get(m.setor);
+    s.pedidos.add(m.pedido);
+    s.linhas++;
+    if (m.unidade && m.unidade !== 'SEM_UNIDADE') s.volumes.set(m.unidade,(s.volumes.get(m.unidade)||0)+m.quantidade);
+    const chave = JSON.stringify([m.setor,m.codigo,m.unidade]);
+    if (!consumo.has(chave)) consumo.set(chave, {codigo:m.codigo, descricao:m.descricao, unidade:m.unidade, setor:m.destino, setorCodigo:m.setor, pedidos:new Set(), total:0});
+    const item = consumo.get(chave);
+    item.total += m.quantidade;
+    item.pedidos.add(m.pedido);
+  }
+  const estoque = base.produtos.map(p=>{
+    const total = usoGeral.get(JSON.stringify([p.codigo,p.unidade])) || 0;
+    // CMD: referência da planilha quando existe; senão, as saídas dos últimos 30 dias. CMM é sempre CMD × 30.
+    const historico = referencia.dias ? total/referencia.dias : null;
+    const cmd = Number.isFinite(p.cmdReferencia) ? p.cmdReferencia : historico;
+    const cmm = cmd == null ? null : cmd*30;
+    return {...p,cmd,cmm,origemCmd:Number.isFinite(p.cmdReferencia)?'referencia':'historico',cobertura:cmd>0 ? p.saldo/cmd : null};
+  });
+  return {
+    dias, primeiro, ultimo, entradas:entradas.size, saidas:saidas.size, linhas,
+    zerados:estoque.filter(p=>p.saldo<=0).length, estoque,
+    solicitados:[...solicitados.values()].map(p=>({...p,pedidos:p.pedidos.size})).sort((a,b)=>b.pedidos-a.pedidos || a.descricao.localeCompare(b.descricao,'pt-BR')),
+    setores:[...porSetor.values()].map(s=>({...s,pedidos:s.pedidos.size,volumes:[...s.volumes]})).sort((a,b)=>b.pedidos-a.pedidos),
+    consumo:[...consumo.values()].map(x=>({...x,pedidos:x.pedidos.size,cmd:dias?x.total/dias:null,cmm:dias?x.total/dias*30:null})).sort((a,b)=>b.pedidos-a.pedidos || a.descricao.localeCompare(b.descricao,'pt-BR')),
+    serie:[...serie.values()].sort((a,b)=>a.grupo.localeCompare(b.grupo)),
+    recentes:recentes.sort((a,b)=>b.data.localeCompare(a.data)).slice(0,30)
+  };
+}
+
+function lerGrade(texto) {
+  const registro = linha => linha.split(linha.includes(';') ? ';' : '\t').map(c=>c.trim());
+  const linhas = texto.trim().split(/\r?\n/).filter(l=>l.trim());
+  if (linhas.length && dobrar(registro(linhas[0])[0]) === 'codigo') linhas.shift();
+  const vistos = new Set();
+  const grade = linhas.map((linha, i)=>{
+    const [codigo, qtd, descricao, unidade, categoria] = registro(linha);
+    if (!codigo || !/^\d+$/.test(qtd || '') || !Number.isSafeInteger(Number(qtd)) || vistos.has(codigo)) {
+      throw new Error('Confira o código e a quantidade inteira da linha ' + (i+1) + '. Cada código deve aparecer uma vez.');
+    }
+    vistos.add(codigo);
+    return {codigo,quantidade:Number(qtd),descricao,unidade,categoria};
+  });
+  if (!grade.length || grade.length>2000) throw new Error('Informe de 1 a 2.000 materiais.');
+  return grade;
+}
+
+function graficos(numero) {
+  function criar(tag, classe, texto) {
+    const el = document.createElement(tag);
+    el.className = classe;
+    if (texto != null) el.textContent = texto;
+    return el;
+  }
+
+  function vazio(destino, texto = 'Sem dados para este filtro.') {
+    destino.replaceChildren(criar('p', 'vazio', texto));
+  }
+
+  function legendaItens(itens) {
+    const legenda = criar('ul', 'legenda-grafico');
+    for (const {cor, nome, valor} of itens) {
+      const li = criar('li', '');
+      const ponto = criar('i', 'ponto');
+      ponto.style.background = cor;
+      li.append(ponto, criar('span', '', nome));
+      if (valor != null) li.append(criar('strong', '', numero(valor)));
+      legenda.append(li);
+    }
+    return legenda;
+  }
+
+  function tendencia(destino, serie) {
+    if (!serie.length) return vazio(destino);
+    const pico = Math.max(1, ...serie.map(p => Math.max(p.entradas, p.saidas)));
+    const escala = pico <= 4 ? pico : Math.ceil(pico / 4) * 4;
+    const eixo = criar('div', 'eixo-valores');
+    eixo.append(criar('span', '', numero(escala)), criar('span', '', '0'));
+    const grafico = criar('div', 'tendencia');
+    for (const {grupo, entradas, saidas} of serie) {
+      const rotulo = grupo.length === 7 ? grupo.slice(5) + '/' + grupo.slice(0,4) : grupo.slice(8) + '/' + grupo.slice(5,7);
+      const coluna = criar('div', 'coluna-tempo');
+      coluna.title = `${rotulo} · ${numero(entradas)} entradas · ${numero(saidas)} saídas`;
+      coluna.tabIndex = 0;
+      coluna.setAttribute('aria-label', coluna.title);
+      const par = criar('div', 'par-barras');
+      for (const [valor, classe] of [[entradas, 'entradas'], [saidas, 'saidas']]) {
+        const barra = criar('span', 'barra-tempo ' + classe);
+        barra.style.height = 100 * valor / escala + '%';
+        par.append(barra);
+      }
+      coluna.append(par, criar('span', 'rotulo-tempo', rotulo));
+      grafico.append(coluna);
+    }
+    const figura = criar('div', 'figura-tempo');
+    figura.append(eixo, grafico);
+    destino.replaceChildren(figura, legendaItens([{cor:'var(--verde)',nome:'Entradas'},{cor:'var(--azul)',nome:'Saídas'}]));
+  }
+
+  function ranking(destino, dados, sufixo = '', selecionar, formatar = numero) {
+    if (!dados.length) return vazio(destino);
+    const maximo = Math.max(1, ...dados.map(p => p.valor));
+    const corpo = criar('div', 'ranking');
+    for (const p of dados) {
+      const linha = criar(selecionar ? 'button' : 'div', 'ranking-linha');
+      if (selecionar) {
+        linha.type = 'button';
+        linha.onclick = () => selecionar(p);
+      }
+      const cabecalho = criar('span', 'ranking-rotulo');
+      cabecalho.append(criar('span', '', p.nome), criar('strong', '', formatar(p.valor) + sufixo));
+      const trilho = criar('span', 'ranking-trilho');
+      const barra = criar('i', 'ranking-barra');
+      barra.style.width = 100 * p.valor / maximo + '%';
+      if (p.cor) barra.style.background = p.cor;
+      trilho.append(barra);
+      linha.append(cabecalho, trilho);
+      corpo.append(linha);
+    }
+    destino.replaceChildren(corpo);
+  }
+
+  function cobertura(destino, estoque) {
+    const faixas = [
+      {nome:'Sem saldo',cor:'var(--vermelho)',valor:0},
+      {nome:'Até 7 dias',cor:'var(--ambar)',valor:0},
+      {nome:'Mais de 7 até 30 dias',cor:'var(--azul)',valor:0},
+      {nome:'Acima de 30 dias',cor:'var(--verde)',valor:0},
+      {nome:'Sem média de consumo',cor:'var(--cinza)',valor:0}
+    ];
+    if (!estoque.length) return vazio(destino);
+    for (const item of estoque) {
+      const faixa = item.saldo <= 0 ? 0 : item.cobertura == null ? 4 : item.cobertura <= 7 ? 1 : item.cobertura <= 30 ? 2 : 3;
+      faixas[faixa].valor++;
+    }
+    let inicio = 0;
+    const cores = faixas.filter(f=>f.valor).map(f=>{
+      const fim = inicio + 100*f.valor/estoque.length;
+      const cor = `${f.cor} ${inicio}% ${fim}%`;
+      inicio = fim;
+      return cor;
+    });
+    const painel = criar('div', 'cobertura');
+    const anel = criar('div', 'anel');
+    anel.style.background = 'conic-gradient(' + cores.join(',') + ')';
+    const miolo = criar('div', 'anel-centro');
+    miolo.append(criar('strong', '', numero(estoque.length)), criar('small', '', 'materiais'));
+    anel.append(miolo);
+    painel.append(anel, legendaItens(faixas));
+    destino.replaceChildren(painel);
+  }
+
+  function metricas(destino, valores) {
+    if (!valores.length) return vazio(destino, 'Selecione um material com dados neste filtro.');
+    destino.replaceChildren(...valores.map(([titulo, valor, unidade, nota])=>{
+      const card = criar('article', 'metrica-material');
+      card.append(criar('span', '', titulo), criar('strong', '', numero(valor) + (valor != null && unidade ? ' ' + unidade : '')));
+      if (nota) card.append(criar('small', '', nota));
+      return card;
+    }));
+  }
+
+  return {tendencia, ranking, cobertura, metricas};
+}
+
+const painelPublicado = 'https://davilameudd-byte.github.io/hmapn-demo/';
+const servicoAdão = 'https://wcisztxwyfnwgyhyzdul.supabase.co';
+const chavePublicavelAdão = 'sb_publishable_nFBPOcLw3sjnc7mOcaEsaQ_to-kHTPW';
+let clienteAdão;
+
+const usaLoginWeb = () => location.origin + location.pathname === painelPublicado;
+
+async function autenticarAdão() {
+  clienteAdão ??= import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.86.0/+esm')
+    .then(({ createClient }) => createClient(servicoAdão, chavePublicavelAdão, {
+      auth: { flowType: 'pkce' },
+    })).catch(erro => {
+      clienteAdão = null;
+      throw erro;
+    });
+  return clienteAdão;
+}
+
+async function chamarAdão(supabase, acao, dados = null) {
+  const { data, error } = await supabase.functions.invoke('adao', { body: { acao, dados } });
+  if (!error) return data;
+  const resposta = error.context instanceof Response ? await error.context.json().catch(() => null) : null;
+  throw new Error(resposta?.erro || 'Não foi possível acessar o Adão. Confira sua conexão e tente novamente.');
+}
+
+async function recuperarAcessoWeb() {
+  const supabase = await autenticarAdão();
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  if (!data.session) return null;
+  const { perfil } = await chamarAdão(supabase, 'perfil');
+  return {
+    perfil,
+    fechar() {},
+    async pedir(acao, dados) {
+      if (perfil === 'colaborador' && acao === 'base') {
+        const catalogo = await chamarAdão(supabase, 'catalogo');
+        return { ...catalogo, movimentos: [], atualizado: new Date().toISOString() };
+      }
+      const resposta = await chamarAdão(supabase, acao, dados);
+      if (acao === 'grade' && resposta.ok === false) throw new Error(resposta.mensagem);
+      return resposta;
+    },
+  };
+}
+
+async function entrarWeb() {
+  const supabase = await autenticarAdão();
+  const material = new URLSearchParams(location.search).get('cod');
+  if (material) sessionStorage.setItem('adao-material-apos-login', material);
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: painelPublicado, queryParams: { prompt: 'select_account' } },
+  });
+  if (error) throw error;
+}
+
+function materialAposLogin() {
+  const material = new URLSearchParams(location.search).get('cod') || sessionStorage.getItem('adao-material-apos-login');
+  sessionStorage.removeItem('adao-material-apos-login');
+  return material;
+}
+
+async function sairWeb() {
+  const supabase = await autenticarAdão();
+  await supabase.auth.signOut({ scope: 'local' });
+  location.replace(painelPublicado);
+}
+
+
+const $ = id => document.getElementById(id);
+const grafo = graficos(numero);
+const telas = {
+  gestao:['Almoxarifado','Controle logístico'], saidas:['Distribuição','Consumo por setor'],
+  etiquetas:['Materiais','Gerador de etiquetas'], estoque:['Almoxarifado','Controle de materiais'], movimentar:['Operação','Entradas e saídas']
+};
+// Pedido sem resposta do servidor fica guardado no navegador para ser reenviado com o mesmo código,
+// mesmo depois de recarregar a página. O servidor reconhece o código e não duplica o lançamento.
+const CHAVE_PENDENTE = 'hmapn-pedido-pendente';
+const guardarPendente = pedido => { try {
+  if (pedido) localStorage.setItem(CHAVE_PENDENTE, JSON.stringify(pedido)); else localStorage.removeItem(CHAVE_PENDENTE);
+} catch (_) {} };
+const lerPendente = () => { try { return JSON.parse(localStorage.getItem(CHAVE_PENDENTE) || 'null'); } catch (_) { return null; } };
+let base, fonte, rubrica, consulta, geracao = 0, pagina = 'gestao', tipo = 'SAIDA';
+let enviando = false, pendente = null;
+let dias = 30, periodoConsumo;
+let codigoLido = '', estoqueVisivel = [];
+let entradaVisao, entradaConsumo, transicaoAbas;
+let permiteAnimar = false;
+window.gsap?.matchMedia().add('(prefers-reduced-motion: no-preference)', () => {
+  permiteAnimar = true;
+  return () => {
+    permiteAnimar = false;
+    cancelarEntradas();
+    cancelarTransicaoAbas();
+  };
+});
+window.addEventListener('beforeprint', () => {
+  cancelarEntradas();
+  cancelarTransicaoAbas();
+});
+const carrinho = new Map();
+const unidade = u => u === 'SEM_UNIDADE' ? 'Sem unidade' : u;
+const relogio = new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',timeStyle:'medium'});
+const dataBR = d => d.split('-').reverse().join('/');
+
+function mensagem(texto, tipo = '') {
+  $('status').textContent = texto;
+  $('status').className = 'aviso ' + tipo;
+}
+function elemento(tag, texto) {
+  const el = document.createElement(tag);
+  if (texto !== undefined) el.textContent = texto;
+  return el;
+}
+function tabela(id,titulos,linhas) {
+  const destino = $(id);
+  if (!linhas.length) {
+    const vazio = elemento('p','Sem registros para este filtro.');
+    vazio.className = 'vazio';
+    destino.replaceChildren(vazio);
+    return;
+  }
+  const table = elemento('table'), head = table.createTHead().insertRow();
+  for (const titulo of titulos) {
+    const th = elemento('th',titulo);
+    th.scope = 'col';
+    head.append(th);
+  }
+  const corpo = table.createTBody();
+  for (const dados of linhas) {
+    const linha = corpo.insertRow();
+    for (const valor of dados) linha.insertCell().textContent = typeof valor === 'number' ? numero(valor) : valor;
+  }
+  destino.replaceChildren(table);
+}
+
+function seletor(el, opcoes, padrao) {
+  const valor = el.value;
+  el.replaceChildren(new Option(padrao,''), ...opcoes.map(x=>new Option(x.nome,x.codigo)));
+  if (opcoes.some(x=>x.codigo===valor)) el.value=valor;
+}
+function definirPeriodo(de, ate) {
+  periodoConsumo = {de,ate};
+  $('de').value=de;
+  $('ate').value=ate;
+  $('erro-filtros').hidden=true;
+  document.querySelectorAll('[data-dias]').forEach(botao=>botao.setAttribute('aria-pressed', Number(botao.dataset.dias)===dias));
+}
+function datasAutomaticas() {
+  if (dias) { const atual=hoje(); definirPeriodo(antes(atual,dias-1),atual); }
+}
+function periodoReferenciaEstoque(ate = hoje()) {
+  return {de:antes(ate,29),ate};
+}
+function selecionarPrimeiro(el, opcoes) {
+  const atual = el.value;
+  el.replaceChildren(...opcoes.map(x=>new Option(x.nome,x.codigo)));
+  if (!opcoes.length) el.replaceChildren(new Option('Sem materiais para este filtro',''));
+  if (opcoes.some(x=>x.codigo===atual)) el.value=atual;
+  el.disabled = opcoes.length === 0;
+}
+function indicadoresEstoque(itens) {
+  const p = itens.find(x=>String(x.codigo)===$('material-estoque').value);
+  const u = p && unidade(p.unidade);
+  grafo.metricas($('metricas-estoque'),p ? [
+    ['Saldo atual',p.saldo,u],
+    ['Saldo em dias',p.cobertura,'dias',p.cobertura==null?'Sem média de consumo':'Saldo ÷ CMD geral'],
+    ['CMD geral',p.cmd,u+'/dia'],
+    ['CMM estimado',p.cmm,u+'/mês']
+  ] : []);
+}
+const moeda = v => v == null ? '—' : v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const custoUnitario = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:6});
+let gruposEstoque = {}, grupoAberto, cartaoDetalhe;
+
+function mostrarDetalheEstoque() {
+  const termo = dobrar($('busca-detalhe-estoque').value.trim());
+  const materiais = gruposEstoque[grupoAberto].filter(p=>
+    dobrar(p.codigo+' '+p.descricao+' '+p.categoria).includes(termo));
+  if (grupoAberto === 'total-saidas') materiais.sort((a,b)=>a.cobertura-b.cobertura);
+  $('contagem-detalhe-estoque').textContent=numero(materiais.length)+' de '+numero(gruposEstoque[grupoAberto].length)+' materiais';
+  const colunas = [
+    ['Material',p=>p.descricao],
+    ['Saldo atual',p=>numero(p.saldo)+' '+unidade(p.unidade)],
+    ['Cobertura',p=>p.cobertura==null?'—':numero(p.cobertura)+' dias']
+  ];
+  if ($('colunas-detalhe-estoque').checked) colunas.push(
+    ['Código',p=>p.codigo],['Categoria',p=>p.categoria],['Saldo inicial',p=>numero(p.inicial)],
+    ['Custo médio unitário',p=>Number.isFinite(p.custo)?custoUnitario.format(p.custo):'—'],
+    ['Valor em estoque',p=>Number.isFinite(p.custo)?moeda(p.custo*p.saldo):'—'],
+    ['CMD',p=>numero(p.cmd)],['CMM estimado',p=>numero(p.cmm)]
+  );
+  tabela('lista-detalhe-estoque',colunas.map(([titulo])=>titulo),materiais.map(p=>colunas.map(([,valor])=>valor(p))));
+}
+for (const cartao of document.querySelectorAll('[data-estoque]')) {
+  cartao.onclick=()=>{
+    grupoAberto=cartao.dataset.estoque;
+    $('titulo-detalhe-estoque').textContent=cartao.querySelector('span').textContent;
+    $('busca-detalhe-estoque').value='';
+    $('colunas-detalhe-estoque').checked=grupoAberto==='total-entradas';
+    mostrarDetalheEstoque();
+    $('lista-detalhe-estoque').scrollTo(0,0);
+    cartaoDetalhe=cartao;
+    $('detalhe-estoque').showModal();
+  };
+}
+$('busca-detalhe-estoque').oninput=mostrarDetalheEstoque;
+$('colunas-detalhe-estoque').onchange=mostrarDetalheEstoque;
+$('detalhe-estoque').addEventListener('close',()=>{
+  cartaoDetalhe?.focus({preventScroll:true});
+  cartaoDetalhe=undefined;
+});
+
+function mostrar({ animarConsumo = false } = {}) {
+  if (!base) return;
+  const {de,ate}=periodoConsumo;
+  const setor=$('setor-filtro').value, atual=hoje();
+  const a=medir(base,{de,ate,setor,referenciaEstoque:periodoReferenciaEstoque(atual)},atual);
+  const precos = new Map(a.estoque.map(p=>[p.codigo,p.custo]));
+  const categorias = new Map(), custos = new Map(), semPreco = new Set();
+  const precificados = a.estoque.filter(p=>Number.isFinite(p.custo));
+  for(const p of precificados) categorias.set(p.categoria,(categorias.get(p.categoria)||0)+p.custo*p.saldo);
+  for(const p of a.consumo) {
+    const custo=precos.get(p.codigo);
+    if(Number.isFinite(custo)) custos.set(p.setorCodigo,(custos.get(p.setorCodigo)||0)+p.total*custo);
+    else semPreco.add(p.setorCodigo);
+  }
+  const grupos = {
+    'total-entradas':a.estoque,
+    'total-saidas':a.estoque.filter(p=>p.saldo>0 && p.cobertura!=null && p.cobertura<=7),
+    'total-linhas':a.estoque.filter(p=>p.cobertura>90),
+    'total-setores':a.estoque.filter(p=>p.saldo>0 && !(p.cmd>0)),
+    'total-zerados':a.estoque.filter(p=>p.saldo<=0)
+  };
+  gruposEstoque = grupos;
+  for (const [id, materiais] of Object.entries(grupos)) $(id).textContent=numero(materiais.length);
+  $('total-entradas').textContent=moeda(precificados.length?Array.from(categorias.values()).reduce((a,b)=>a+b,0):null);
+  $('total-entradas').nextElementSibling.textContent=precificados.length===a.estoque.length?'Saldo × custo médio':precificados.length+' de '+a.estoque.length+' materiais com custo';
+  if ($('detalhe-estoque').open) mostrarDetalheEstoque();
+  const recorte=$('setor-filtro').selectedOptions[0].textContent+' · '+dataBR(de)+' a '+dataBR(ate);
+  const mudouRecorte = $('recorte-gestao').textContent !== recorte;
+  $('recorte-gestao').textContent=$('recorte-saidas').textContent=recorte;
+  $('janela-estoque').textContent='Cobertura atual em dias = saldo atual ÷ consumo médio diário.';
+  const rankingValor=(id,lista)=>grafo.ranking($(id),lista.sort((x,y)=>y.valor-x.valor).slice(0,10),'',null,moeda);
+  rankingValor('serie',a.setores.filter(s=>custos.has(s.codigo)).map(s=>({nome:s.nome+(semPreco.has(s.codigo)?' (parcial)':''),valor:custos.get(s.codigo)})));
+  rankingValor('setores',Array.from(categorias,([nome,valor])=>({nome,valor})));
+  grafo.cobertura($('faixas'),a.estoque);
+  const setores=a.setores.filter(s=>dobrar(s.nome).includes(dobrar($('busca-consumo').value)));
+  const lideres=setores.filter(s=>s.pedidos===setores[0]?.pedidos);
+  $('lider-setor').textContent=lideres.length?'Mais saídas: '+lideres.map(s=>s.nome).join(', ')+' · '+setores[0].pedidos:'Sem saída no período';
+  grafo.ranking($('ranking-consumo'),setores.map(s=>({nome:s.nome,valor:s.pedidos})));
+  tabela('consumo',['Setor','Saídas','Materiais distintos','Volume por unidade','Custo estimado'],setores.map(s=>[
+    s.nome,s.pedidos,new Set(a.consumo.filter(p=>p.setorCodigo===s.codigo).map(p=>p.codigo)).size,
+    s.volumes.map(([u,q])=>numero(q)+' '+u).join(' · '),moeda(custos.get(s.codigo))+(semPreco.has(s.codigo)?' (custo incompleto)':'')
+  ]));
+  const buscaEstoque=dobrar($('busca-estoque').value);
+  estoqueVisivel=a.estoque.filter(x=>dobrar(x.codigo+' '+x.descricao+' '+x.categoria).includes(buscaEstoque));
+  selecionarPrimeiro($('material-estoque'),estoqueVisivel.map(x=>({codigo:String(x.codigo),nome:x.codigo+' · '+x.descricao})));
+  indicadoresEstoque(estoqueVisivel);
+  if (pagina==='etiquetas') montarEtiqueta(a.estoque);
+  const risco=estoqueVisivel.filter(x=>x.saldo<=0 || x.cobertura!=null)
+    .map(x=>({nome:x.descricao,valor:x.saldo<=0?0:x.cobertura,codigo:x.codigo}))
+    .sort((x,y)=>x.valor-y.valor).slice(0,8);
+  for (const x of risco) x.cor=x.valor<=0?'var(--vermelho)':x.valor<=7?'var(--ambar)':x.valor<=30?'var(--azul)':'var(--verde)';
+  grafo.ranking($('risco'),risco,' dias',x=>{
+    $('material-estoque').value=x.codigo;
+    indicadoresEstoque(estoqueVisivel);
+    $('material-estoque').focus();
+  });
+  tabela('estoque',['Código','Material','Categoria','Unidade','Saldo','CMD geral','CMM estimado','Saldo em dias'],estoqueVisivel
+    .map(x=>[x.codigo,x.descricao,x.categoria,unidade(x.unidade),x.saldo,numero(x.cmd),numero(x.cmm),numero(x.cobertura)]));
+  if (animarConsumo && mudouRecorte && permiteAnimar) animarRecorte();
+}
+function cancelarEntradas() {
+  entradaVisao?.revert();
+  entradaConsumo?.revert();
+  entradaVisao = undefined;
+  entradaConsumo = undefined;
+}
+
+function animarBarras(alvo, linhaDoTempo, inicio) {
+  const barras = alvo.querySelectorAll('.ranking-barra');
+  if (!barras.length) return;
+  linhaDoTempo.from(barras, {
+    scaleX: 0, duration: 0.46, ease: 'power3.out', stagger: { amount: 0.16 },
+    clearProps: 'transform'
+  }, inicio);
+}
+
+function animarEntradaVisao({ moverPainel = true } = {}) {
+  if (!permiteAnimar || document.body.classList.contains('leitura-qr')) return;
+  const alvo = $('visao-' + pagina);
+  entradaVisao = window.gsap.timeline({ onComplete: () => { entradaVisao = undefined; } });
+  if (moverPainel) {
+    entradaVisao.from(alvo, {
+      y: 16, opacity: 0.25, duration: 0.36, ease: 'power3.out', clearProps: 'transform,opacity'
+    });
+  }
+  animarBarras(alvo, entradaVisao, moverPainel ? 0.12 : 0);
+}
+
+function animarRecorte() {
+  const alvo = pagina === 'gestao' ? $('serie') : pagina === 'saidas' ? $('resultado-consumo') : null;
+  if (!alvo || $('app').hidden) return;
+  entradaConsumo?.revert();
+  entradaConsumo = window.gsap.timeline({ onComplete: () => { entradaConsumo = undefined; } });
+  entradaConsumo.from(alvo, { y: 6, opacity: 0.45, duration: 0.26, clearProps: 'transform,opacity' });
+  animarBarras(alvo, entradaConsumo, 0.04);
+}
+
+function cancelarTransicaoAbas() {
+  const anterior = transicaoAbas;
+  transicaoAbas = undefined;
+  anterior?.skipTransition();
+}
+
+function trocarAba(nome) {
+  const interrompeu = Boolean(transicaoAbas);
+  cancelarTransicaoAbas();
+  if (nome === pagina || !permiteAnimar || $('app').hidden || !document.startViewTransition || interrompeu) {
+    navegar(nome);
+    return;
+  }
+  cancelarEntradas();
+  const troca = document.startViewTransition(() => {
+    if (transicaoAbas === troca) navegar(nome, { animar: false });
+  });
+  transicaoAbas = troca;
+  troca.ready.then(() => {
+    if (transicaoAbas === troca) animarEntradaVisao({ moverPainel: false });
+  }).catch(() => {});
+  troca.finished.finally(() => {
+    if (transicaoAbas === troca) transicaoAbas = undefined;
+  }).catch(() => {});
+}
+
+function navegar(nome, { animar = true } = {}) {
+  if (fonte?.perfil === 'colaborador' && nome !== 'movimentar') return;
+  const mudouVisao = nome !== pagina || document.body.classList.contains('leitura-qr');
+  if (mudouVisao || !animar) cancelarEntradas();
+  document.body.classList.remove('leitura-qr');
+  pagina=nome;
+  if (nome==='etiquetas' && base) mostrar();
+  const [trilha,titulo]=telas[nome];
+  $('trilha').textContent=trilha;
+  $('titulo').textContent=titulo;
+  document.querySelectorAll('[data-visao]').forEach(s=>s.hidden=s.id!=='visao-'+nome);
+  for (const botao of $('menu').querySelectorAll('button')) {
+    if (botao.dataset.pagina===nome) botao.setAttribute('aria-current','page');
+    else botao.removeAttribute('aria-current');
+  }
+  const recorte = $('recorte-'+nome);
+  if (recorte && recorte.previousElementSibling !== $('filtros')) recorte.before($('filtros'));
+  if (animar && mudouVisao && !$('app').hidden) animarEntradaVisao();
+  if(nome==='etiquetas' && $('status').classList.contains('acao')) mensagem('');
+}
+
+function produtos() {
+  const termo=dobrar($('busca-produto').value);
+  const encontrados=base.produtos.filter(x=>dobrar(x.codigo+' '+x.descricao).includes(termo));
+  seletor($('produto'),encontrados.map(x=>({codigo:x.codigo,nome:x.codigo+' · '+x.descricao})),'Selecione o produto');
+  if (termo && encontrados.length===1) $('produto').value=encontrados[0].codigo;
+  exibirSaldo();
+}
+function exibirSaldo() {
+  const item=base?.produtos.find(x=>x.codigo===$('produto').value);
+  $('saldo-produto').textContent=item?item.categoria+' · Saldo de '+numero(item.saldo)+' '+unidade(item.unidade):'';
+}
+function exibirCarrinho() {
+  const lista=elemento('ul');
+  lista.className='carrinho-lista';
+  for (const [codigo,qtd] of carrinho) {
+    const p=base.produtos.find(x=>x.codigo===codigo);
+    const li=elemento('li'), remover=elemento('button','Remover');
+    remover.className='secundario';
+    remover.type='button';
+    remover.disabled=!!pendente||enviando;
+    remover.setAttribute('aria-label','Remover '+(p?.descricao||codigo));
+    remover.onclick=()=>{carrinho.delete(codigo);exibirCarrinho();};
+    const editar=elemento('button','Editar');
+    editar.type='button'; editar.className='secundario'; editar.disabled=remover.disabled;
+    editar.onclick=()=>{
+      const campo=elemento('input');campo.type='number';campo.min='1';campo.step='1';campo.value=qtd;
+      campo.setAttribute('aria-label','Quantidade de '+p.descricao);
+      if(tipo==='SAIDA')campo.max=p.saldo;
+      const salvar=elemento('button','Salvar'), cancelar=elemento('button','Cancelar');
+      salvar.type=cancelar.type='button';cancelar.onclick=exibirCarrinho;
+      salvar.onclick=()=>{
+        if(enviando||pendente)return;
+        if(!campo.reportValidity()||!Number.isSafeInteger(campo.valueAsNumber))return;
+        carrinho.set(codigo,campo.valueAsNumber);exibirCarrinho();
+      };
+      li.replaceChildren(elemento('span',p.descricao),campo,salvar,cancelar);campo.focus();campo.select();
+    };
+    li.append(elemento('span',(p?.descricao||codigo)+' · '+numero(qtd)+' '+unidade(p?.unidade||'SEM_UNIDADE')),editar,remover);
+    lista.append(li);
+  }
+  $('carrinho').replaceChildren(carrinho.size?lista:elemento('p','Adicione os materiais que fazem parte do pedido.'));
+  const exigeOperador = (base?.operadores?.length||0) > 0;
+  $('campo-operador').hidden = !exigeOperador;
+  $('operador').required = exigeOperador;
+  $('operador').disabled = !!pendente||enviando;
+  $('confirmar').disabled=enviando||(!pendente&&(!carrinho.size||(tipo==='SAIDA'&&!$('destino').value)||(exigeOperador&&!$('operador').value)));
+  $('descartar-pendente').hidden=!pendente||enviando;
+  $('confirmar').textContent=enviando?'Confirmando…':pendente?'Reenviar o mesmo pedido':tipo==='SAIDA'?'Confirmar saída':'Confirmar entrada';
+  for (const el of $('adicionar').elements) el.disabled=!!pendente||enviando;
+  $('modo-saida').disabled=$('modo-entrada').disabled=!!pendente||enviando;
+}
+function trocarTipo(novo) {
+  if (novo===tipo || pendente || enviando) return;
+  if (carrinho.size) { mensagem('Conclua ou esvazie o pedido atual antes de mudar o tipo.','erro');return; }
+  tipo=novo;
+  $('campo-destino').hidden=tipo==='ENTRADA';
+  $('modo-saida').setAttribute('aria-pressed',tipo==='SAIDA');
+  $('modo-entrada').setAttribute('aria-pressed',tipo==='ENTRADA');
+  exibirCarrinho();
+}
+
+async function atualizar() {
+  if (!fonte || consulta) return consulta;
+  const ciclo=geracao;
+  consulta=(async()=>{
+    try {
+      const dados=await fonte.pedir('base');
+      if (ciclo!==geracao) return;
+      base=dados;
+      seletor($('setor-filtro'),base.setores,'Todos os setores');
+      seletor($('destino'),base.setores,'Selecione o setor');
+      seletor($('operador'),(base.operadores||[]).map(nome=>({codigo:nome,nome})),'Selecione seu nome');
+      if (rubrica==='web' && !pendente && !enviando) restaurarPendente();
+      $('inicio').hidden=true;
+      const abriuPainel = $('app').hidden;
+      $('app').hidden=false;
+
+      $('modo').textContent=rubrica==='demo'?'Demonstração':'Google Planilhas';
+      $('fonte').textContent=rubrica==='demo'?'Dados fictícios':'Planilha Adão conectada';
+      datasAutomaticas();
+      mostrar();
+      produtos();
+      if(!$('carrinho').querySelector('input'))exibirCarrinho();
+      mostrarLancamentos();
+      if (abriuPainel) animarEntradaVisao();
+      if (!$('status').classList.contains('acao')) mensagem(rubrica==='demo'
+        ? 'Demonstração com dados fictícios. Os lançamentos ficam nesta aba.'
+        : 'Planilha Adão atualizada às '+relogio.format(new Date(base.atualizado)));
+    } catch (erro) {
+      if (ciclo===geracao) mensagem(erro.message,'erro');
+      throw erro;
+    } finally {
+      if (ciclo===geracao) consulta=null;
+    }
+  })();
+  return consulta;
+}
+
+const agoraLocal = () => new Date().toLocaleString('sv-SE',{timeZone:'America/Sao_Paulo'}).replace(' ','T');
+function criarExemplo() {
+  const p=[
+    {codigo:'D-101',descricao:'Luva de demonstração',categoria:'EPI',unidade:'CX',inicial:52,saldo:52,custo:24},
+    {codigo:'D-102',descricao:'Gaze de demonstração',categoria:'Curativos',unidade:'PCT',inicial:80,saldo:80,custo:5.5},
+    {codigo:'D-103',descricao:'Máscara de demonstração',categoria:'EPI',unidade:'UN',inicial:120,saldo:120,custo:0.8},
+    {codigo:'D-104',descricao:'Esparadrapo de demonstração',categoria:'Curativos',unidade:'UN',inicial:20,saldo:20,custo:7.4},
+    {codigo:'D-105',descricao:'Seringa de demonstração',categoria:'Assistencial',unidade:'CX',inicial:18,saldo:18,custo:21},
+    {codigo:'D-106',descricao:'Atadura de demonstração',categoria:'Curativos',unidade:'PCT',inicial:40,saldo:40,custo:6.8},
+    {codigo:'D-107',descricao:'Touca de demonstração',categoria:'EPI',unidade:'PCT',inicial:36,saldo:36,custo:8}
+  ];
+  const setores=[{codigo:'A',nome:'Setor A'},{codigo:'B',nome:'Setor B'},{codigo:'C',nome:'Setor C'}];
+  const operadores=['Operador 1','Operador 2'];
+  const movimentos=[], confirmados=new Map();
+  function pedido(dados, dia=hoje()) {
+    if (confirmados.has(dados.id)) return confirmados.get(dados.id);
+    const variacao=dados.tipo==='SAIDA'?-1:1;
+    if (variacao<0&&dados.itens.some(x=>p.find(y=>x.codigo===y.codigo).saldo<x.quantidade)) {
+      return {ok:false,mensagem:'Estoque insuficiente para confirmar o pedido inteiro.'};
+    }
+    for(const [i,x] of dados.itens.entries()) {
+      const item=p.find(y=>x.codigo===y.codigo);
+      item.saldo+=variacao*x.quantidade;
+      movimentos.push({...item,quantidade:x.quantidade,id:dados.id+'-'+(i+1),pedido:dados.id,
+        data:dia?dia+'T12:00:00':agoraLocal(),tipo:dados.tipo,setor:dados.setor,destino:setores.find(s=>s.codigo===dados.setor)?.nome||'',
+        operador:dados.operador||operadores[i%2]});
+    }
+    const resposta={ok:true,id:dados.id,itens:dados.itens.length};
+    confirmados.set(dados.id,resposta);
+    return resposta;
+  }
+  const exemplos=[
+    ['B','D-105',6,7],['A','D-101',10,6],['C','D-103',20,5],['A','D-104',20,4],
+    ['A','D-101',12,3],['A','D-105',7,3],['B','D-102',9,2],['A','D-102',7,1],
+    ['C','D-103',22,0],['B','D-101',4,0],['C','D-106',10,0]
+  ];
+  exemplos.forEach(([setor,codigo,quantidade,dias],i)=>pedido({id:'DEMO-'+i,tipo:'SAIDA',setor,itens:[{codigo,quantidade}]},antes(hoje(),dias)));
+  pedido({id:'DEMO-ENT',tipo:'ENTRADA',setor:'',itens:[{codigo:'D-103',quantidade:30}]},antes(hoje(),2));
+  pedido({id:'DEMO-ENT-2',tipo:'ENTRADA',setor:'',itens:[{codigo:'D-102',quantidade:16}]},antes(hoje(),5));
+  return {
+    fechar(){},
+    async pedir(acao,dados) {
+      if(acao==='base') return {produtos:p,setores,operadores,movimentos,atualizado:new Date().toISOString()};
+      if(acao==='pedido') return pedido(dados,null);
+      const novas=dados.filter(x=>!p.some(y=>y.codigo===x.codigo));
+      p.push(...novas.map(x=>({...x,descricao:x.descricao||x.codigo,unidade:x.unidade?.toUpperCase()||'SEM_UNIDADE',
+        categoria:x.categoria||'Sem categoria',inicial:x.quantidade,saldo:x.quantidade})));
+      return {novos:novas.length};
+    }
+  };
+}
+
+async function iniciar(nova, modo) {
+  fonte?.fechar();
+  geracao++;
+  consulta=null;
+  fonte=nova;
+  for (const botao of $('menu').querySelectorAll('[data-pagina]')) {
+    botao.hidden = nova.perfil === 'colaborador' && botao.dataset.pagina !== 'movimentar';
+  }
+  $('abrir-exemplo').hidden = Boolean(nova.perfil);
+  $('sair-web').hidden = !nova.perfil;
+  if (nova.perfil === 'colaborador') navegar('movimentar');
+  rubrica=modo;
+  base=null;
+  cancelarEntradas();
+  $('app').hidden=true;
+  $('inicio').hidden=false;
+  $('modo').textContent='Conectando';
+  $('fonte').textContent='Google Planilhas';
+  carrinho.clear();
+  pendente=null;
+  mensagem(modo==='demo'?'Carregando demonstração…':'Aguardando a conexão com o Google…');
+  try { await atualizar(); }
+  catch (_) {}
+}
+function abrirConexao() {
+  if (enviando) { mensagem('Aguarde a confirmação do pedido.','erro');return; }
+  if (!usaLoginWeb()) { location.assign(painelPublicado);return; }
+  if (fonte?.perfil) atualizar().catch(()=>{});
+  else entrarWeb().catch(erro=>mensagem(erro.message,'erro'));
+}
+
+for (const id of ['abrir-conexao','conectar-inicio']) $(id).onclick=abrirConexao;
+$('abrir-exemplo').onclick=()=>iniciar(criarExemplo(),'demo');
+$('sair-web').onclick=()=>{
+  if (enviando || pendente) { mensagem('Conclua a confirmação do pedido antes de sair.','erro');return; }
+  sairWeb().catch(erro=>mensagem(erro.message,'erro'));
+};
+$('menu').onclick=evento=>{const botao=evento.target.closest('[data-pagina]');if (botao) trocarAba(botao.dataset.pagina);};
+$('filtros').onsubmit=evento=>{
+  evento.preventDefault();
+  const de=$('de').value, ate=$('ate').value;
+  if(de>ate){
+    $('erro-filtros').textContent='A data inicial deve ser anterior ou igual à final.';
+    $('erro-filtros').hidden=false;
+    return;
+  }
+  definirPeriodo(de,ate);
+  mostrar({animarConsumo:true});
+};
+$('setor-filtro').onchange=()=>mostrar({animarConsumo:true});
+for(const id of ['de','ate']) $(id).oninput=()=>{dias=0;};
+document.querySelectorAll('[data-dias]').forEach(btn=>btn.onclick=()=>{dias=Number(btn.dataset.dias);datasAutomaticas();mostrar({animarConsumo:true});});
+for(const id of ['busca-consumo','busca-estoque']) $(id).oninput=mostrar;
+$('material-estoque').onchange=()=>indicadoresEstoque(estoqueVisivel);
+
+$('busca-produto').oninput=produtos;
+$('produto').onchange=exibirSaldo;
+$('destino').onchange=exibirCarrinho;
+$('operador').onchange=exibirCarrinho;
+$('descartar-pendente').onclick=()=>{
+  if (enviando || !pendente) return;
+  if (!confirm('Descartar este pedido? Se ele já tiver sido gravado, continua na planilha. Confira em "Últimos lançamentos".')) return;
+  pendente=null; guardarPendente(null); carrinho.clear(); exibirCarrinho();
+  mensagem('Pedido pendente descartado.');
+};
+$('modo-saida').onclick=()=>trocarTipo('SAIDA');
+$('modo-entrada').onclick=()=>trocarTipo('ENTRADA');
+$('adicionar').onsubmit=evento=>{
+  evento.preventDefault();
+  if (!base || pendente || enviando) return;
+  const codigo=$('produto').value, quantidade=$('quantidade').valueAsNumber;
+  if (!codigo || !Number.isSafeInteger(quantidade) || quantidade<=0) return;
+  const total=(carrinho.get(codigo)||0)+quantidade;
+  if (!Number.isSafeInteger(total)||(!carrinho.has(codigo)&&carrinho.size>=200)) {
+    mensagem('Confira a quantidade. O limite é de 200 produtos por pedido.','erro');return;
+  }
+  carrinho.set(codigo,total);
+  $('quantidade').value=1;
+  $('busca-produto').value='';
+  $('produto').value='';
+  produtos();
+  exibirCarrinho();
+  $('busca-produto').focus();
+};
+$('confirmar').onclick=async()=>{
+  if ($('confirmar').disabled || !fonte) return;
+  pendente ||= {id:crypto.randomUUID(),tipo,setor:tipo==='SAIDA'?$('destino').value:'',operador:$('operador').value,
+    itens:[...carrinho].map(([codigo,quantidade])=>({codigo,quantidade}))};
+  if (rubrica==='web') guardarPendente(pendente);
+  enviando=true;
+  exibirCarrinho();
+  try {
+    const r=await fonte.pedir('pedido',pendente);
+    const enviado=pendente;
+    pendente=null;
+    guardarPendente(null);
+    if (!r.ok) { mensagem(r.mensagem,'erro');return; }
+    carrinho.clear();
+    $('operador').value='';
+    mensagem((enviado.tipo==='SAIDA'?'Saída':'Entrada')+' registrada'+(enviado.operador?' por '+enviado.operador:'')+'. '+numero(r.itens)+(r.itens===1?' material':' materiais')+' no pedido.','acao');
+    if (consulta) await consulta.catch(()=>{});
+    await atualizar().catch(()=>{});
+  } catch (erro) {
+    mensagem(erro.message+' Reenvie o mesmo pedido para evitar duplicidade.','erro');
+  } finally {
+    enviando=false;
+    exibirCarrinho();
+  }
+};
+$('grade').onsubmit=async evento=>{
+  evento.preventDefault();
+  const botao=$('grade').querySelector('button');
+  botao.disabled=true;
+  try {
+    const grade=lerGrade($('grade-texto').value);
+    const r=await fonte.pedir('grade',grade);
+    mensagem(numero(r.novos)+' novos materiais cadastrados.','acao');
+    $('grade-texto').value='';
+    if (consulta) await consulta.catch(()=>{});
+    await atualizar().catch(()=>{});
+  } catch(erro) { mensagem(erro.message,'erro'); }
+  finally{botao.disabled=false;}
+};
+
+datasAutomaticas();
+if(location.hash==='#saidas') navegar('saidas');
+if (usaLoginWeb()) {
+  const endereco = new URL(location.href);
+  const abrirDireto = endereco.searchParams.get('abrir') === '1';
+  if (abrirDireto) {
+    endereco.searchParams.delete('abrir');
+    history.replaceState(null, '', endereco);
+    mensagem('Abrindo a Planilha Adão…');
+  }
+  recuperarAcessoWeb().then(async acesso=>{
+    if (!acesso) {
+      if (abrirDireto) await entrarWeb();
+      else if (endereco.searchParams.get('cod')) mensagem('Entre com sua conta para ver a ficha do material '+endereco.searchParams.get('cod')+'.');
+      return;
+    }
+    await iniciar(acesso, 'web');
+    const material = materialAposLogin();
+    if (base && acesso.perfil === 'gestor' && material) abrirFicha(material);
+  }).catch(erro=>mensagem(erro.message,'erro'));
+}
+setInterval(()=>{if(!document.hidden && fonte) atualizar().catch(()=>{});},15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden && fonte) atualizar().catch(()=>{});});
+
+function montarEtiqueta(estoque) {
+  const termo=dobrar($('busca-etiqueta').value);
+  const itens=estoque.filter(p=>dobrar(p.codigo+' '+p.descricao).includes(termo));
+  selecionarPrimeiro($('item-etiqueta'),itens.map(p=>({codigo:String(p.codigo),nome:p.codigo+' · '+p.descricao})));
+  const p=itens.find(x=>String(x.codigo)===$('item-etiqueta').value);
+  if(codigoLido) {
+    const encontrado=estoque.find(x=>String(x.codigo)===codigoLido);
+    if(encontrado){$('item-etiqueta').value=codigoLido;codigoLido='';montarEtiqueta(estoque);return;}
+    $('ficha-et').textContent='Código não encontrado na base: '+codigoLido;
+    return;
+  }
+  const folha=$('ficha-et');
+  folha.replaceChildren();
+  gerarFolha(estoque);
+  if(!document.body.classList.contains('leitura-qr'))return;
+  if (!p) {folha.textContent='Nenhum material encontrado.';return;}
+  const saida=base.movimentos.reduce((ultima,m)=>String(m.codigo)===String(p.codigo)&&m.tipo==='SAIDA'&&(!ultima||m.data>ultima.data)?m:ultima,null);
+  const etiqueta=elemento('article');
+  etiqueta.className='etiqueta-impressa';
+  etiqueta.append(elemento('small','HMAPN · Almoxarifado'),elemento('h2',p.descricao),elemento('strong',p.codigo+' · '+p.categoria));
+  const foto=fotosHmapn[String(p.codigo)];
+  if(foto){
+    const img=elemento('img');img.className='foto-material';img.alt='Foto de '+p.descricao;
+    img.src='https://raw.githubusercontent.com/davilameudd-byte/qrcode_hma/fe0633f47a042752e0e5971006d7d71165f14c5d/fotos/'+encodeURIComponent(foto);
+    img.onerror=()=>img.remove();etiqueta.append(img);
+  }
+  const inteiro = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0});
+  const numeroFicha = n => n == null ? '—' : n > 0 && n < 1 ? '< 1' : inteiro.format(n);
+  const u=unidade(p.unidade);
+  const referencia=periodoReferenciaEstoque();
+  const origemMedias=p.origemCmd==='referencia' ? 'CMD da aba Referência de consumo · CMM = CMD × 30' : 'CMD pelas saídas de '+dataBR(referencia.de)+' a '+dataBR(referencia.ate)+' · CMM = CMD × 30';
+  for(const linha of ['Saldo atual · '+numeroFicha(p.saldo)+' '+u,'CMD · '+numeroFicha(p.cmd)+' '+u+'/dia','CMM estimado · '+numeroFicha(p.cmm)+' '+u+'/30 dias','Saldo em dias · '+(p.cobertura==null?'Sem média':numeroFicha(p.cobertura)+' dias'),'Última saída · '+(saida?dataBR(saida.data.slice(0,10))+' '+saida.data.slice(11,16)+' · '+numeroFicha(saida.quantidade)+' '+unidade(saida.unidade)+' · '+saida.destino:'Sem registro'),origemMedias]) etiqueta.append(elemento('div',linha));
+  folha.append(etiqueta);
+}
+$('busca-etiqueta').oninput=mostrar;
+$('item-etiqueta').onchange=mostrar;
+$('traco-et').onchange=mostrar;
+$('imprimir-etiqueta').onclick=()=>window.print();
+
+function gerarFolha(estoque) {
+  const folha=$('folha-etiqueta'), botao=$('imprimir-etiqueta');
+  const codigos=$('lote-etiquetas').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const campos=['larg-et','alt-et','linha-et'].map(id=>$(id));
+  const [largura,altura,linha]=campos.map(c=>c.valueAsNumber);
+  const colunas=Math.floor(199/(largura+1));
+  const catalogo=new Map(estoque.map(p=>[String(p.codigo),p]));
+  const faltantes=codigos.filter(c=>!catalogo.has(c));
+  let aviso='';
+  if(campos.some(c=>!c.value || !c.validity.valid)||largura*colunas+colunas-1>198) aviso='Ajuste as medidas para caber na folha A4.';
+  else if(faltantes.length) aviso='Códigos fora da base: '+[...new Set(faltantes)].join(', ');
+  else if(codigos.length>300) aviso='Gere até 300 etiquetas por folha de seleção.';
+  $('aviso-et').textContent=aviso;
+  botao.disabled=!!aviso||!codigos.length;
+  folha.replaceChildren();
+  if(botao.disabled)return;
+  folha.style.gridTemplateColumns='repeat('+colunas+', '+largura+'mm)';
+  // QR sempre aponta para o endereço oficial, mesmo quando a folha é gerada em outra cópia do painel.
+  const url=new URL(usaLoginWeb()?location.href:painelPublicado);
+  url.hash='';url.search='';
+  for(const codigo of codigos){
+    url.searchParams.set('cod',codigo);
+    const qr=qrcode(0,'M');qr.addData(url.href);qr.make();
+    const caixa=elemento('article');caixa.className='et-fisica';caixa.style.height=altura+'mm';caixa.style.border=linha+'mm '+$('traco-et').value+' black';
+    const img=elemento('img');img.src=qr.createDataURL(4,16);img.alt='QR para ficha '+codigo;
+    img.style.width=Math.min(altura-3,largura*.44)+'mm';
+    const nome=elemento('div');nome.append(elemento('strong',codigo),elemento('span',catalogo.get(codigo).descricao));
+    caixa.append(img,nome);folha.append(caixa);
+  }
+}
+$('incluir-etiqueta').onclick=()=>{const c=$('item-etiqueta').value;if(c){const lote=$('lote-etiquetas');lote.value=[lote.value.trim(),c].filter(Boolean).join('\n');mostrar();}};
+for(const id of ['lote-etiquetas','larg-et','alt-et','linha-et']) $(id).oninput=mostrar;
+function abrirFicha(codigo) {
+  if(!codigo)return;
+  codigoLido=codigo;
+  $('busca-etiqueta').value=codigo;
+  navegar('etiquetas', { animar: false });
+  document.body.classList.add('leitura-qr');
+  $('apenas-qr').hidden=false;
+  if(base)mostrar();
+  $('titulo').textContent='Ficha do material';
+  if(!usaLoginWeb() && !base) iniciar(criarExemplo(),'demo');
+  $('ficha-et').scrollIntoView({block:'center'});
+}
+if(!usaLoginWeb()) abrirFicha(new URLSearchParams(location.search).get('cod'));
+
+function restaurarPendente() {
+  const salvo=lerPendente();
+  if (!salvo?.id || !Array.isArray(salvo.itens) || !salvo.itens.length) return;
+  pendente=salvo;
+  tipo=salvo.tipo==='ENTRADA'?'ENTRADA':'SAIDA';
+  $('campo-destino').hidden=tipo==='ENTRADA';
+  $('modo-saida').setAttribute('aria-pressed',tipo==='SAIDA');
+  $('modo-entrada').setAttribute('aria-pressed',tipo==='ENTRADA');
+  carrinho.clear();
+  for (const {codigo,quantidade} of salvo.itens) carrinho.set(codigo,quantidade);
+  $('destino').value=salvo.setor||'';
+  $('operador').value=salvo.operador||'';
+  mensagem('Um pedido ficou sem confirmação do servidor. Clique em "Reenviar o mesmo pedido": se ele já foi gravado, não será duplicado.','erro');
+}
+
+// Últimos pedidos com quem lançou, para conferência pela gestão.
+function mostrarLancamentos() {
+  const area=$('lancamentos');
+  const pedidos=new Map();
+  for (const m of base?.movimentos||[]) {
+    const p=pedidos.get(m.pedido)||{data:m.data,tipo:m.tipo,destino:m.destino,itens:0,operador:m.operador};
+    p.itens++;
+    pedidos.set(m.pedido,p);
+  }
+  area.hidden=!pedidos.size;
+  if (!pedidos.size) return;
+  const recentes=[...pedidos.values()].reverse().sort((a,b)=>b.data.localeCompare(a.data)).slice(0,15);
+  tabela('lista-lancamentos',['Data','Tipo','Setor','Materiais','Lançado por'],recentes.map(p=>[
+    dataBR(p.data.slice(0,10))+' '+p.data.slice(11,16),p.tipo==='SAIDA'?'Saída':'Entrada',p.destino||'—',p.itens,p.operador||'Não informado'
+  ]));
+}
+
+})();

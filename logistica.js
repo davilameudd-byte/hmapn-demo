@@ -14,23 +14,29 @@ export function antes(dia, dias) {
   return new Date(diaMs(dia) - dias * DIA).toISOString().slice(0,10);
 }
 
-export function medir(base, {de, ate, setor}, dataAtual = hoje()) {
-  const inicio = base.movimentos.reduce((d, m) => !d || m.data.slice(0,10) < d ? m.data.slice(0,10) : d, '');
+function intervaloObservado(inicio, de, ate, dataAtual) {
   const primeiro = inicio && inicio > de ? inicio : de;
   const ultimo = ate < dataAtual ? ate : dataAtual;
   const dias = inicio && primeiro <= ultimo ? Math.round((diaMs(ultimo) - diaMs(primeiro)) / DIA) + 1 : 0;
+  return {primeiro,ultimo,dias};
+}
+
+export function medir(base, {de, ate, setor, referenciaEstoque = {de,ate}}, dataAtual = hoje()) {
+  const inicio = base.movimentos.reduce((d, m) => !d || m.data.slice(0,10) < d ? m.data.slice(0,10) : d, '');
+  const {primeiro,ultimo,dias} = intervaloObservado(inicio,de,ate,dataAtual);
+  const referencia = intervaloObservado(inicio,referenciaEstoque.de,referenciaEstoque.ate,dataAtual);
   const porSetor = new Map(), consumo = new Map(), usoGeral = new Map(), solicitados = new Map();
   const entradas = new Set(), saidas = new Set(), serie = new Map();
   const pedidosSerie = new Set(), recentes = [];
   let linhas = 0;
   for (const m of base.movimentos) {
     const dia = m.data.slice(0,10);
-    if (dia < de || dia > ultimo) continue;
     const ehSaida = m.tipo === 'SAIDA';
-    if (ehSaida) {
+    if (ehSaida && dia >= referencia.primeiro && dia <= referencia.ultimo) {
       const chaveMaterial = JSON.stringify([m.codigo, m.unidade]);
       usoGeral.set(chaveMaterial, (usoGeral.get(chaveMaterial) || 0) + m.quantidade);
     }
+    if (dia < de || dia > ultimo) continue;
     if (setor && (!ehSaida || m.setor !== setor)) continue;
     const grupo = dias > 45 ? dia.slice(0,7) : dia;
     if (!serie.has(grupo)) serie.set(grupo, {grupo, entradas:0, saidas:0});
@@ -61,9 +67,11 @@ export function medir(base, {de, ate, setor}, dataAtual = hoje()) {
   }
   const estoque = base.produtos.map(p=>{
     const total = usoGeral.get(JSON.stringify([p.codigo,p.unidade])) || 0;
-    const cmd = 'cmdReferencia' in p ? p.cmdReferencia : (dias ? total/dias : null);
-    const cmm = 'cmmReferencia' in p ? p.cmmReferencia : (cmd == null ? null : cmd*30);
-    return {...p,cmd,cmm,cobertura:cmd>0 ? p.saldo/cmd : null};
+    // CMD: referência da planilha quando existe; senão, as saídas dos últimos 30 dias. CMM é sempre CMD × 30.
+    const historico = referencia.dias ? total/referencia.dias : null;
+    const cmd = Number.isFinite(p.cmdReferencia) ? p.cmdReferencia : historico;
+    const cmm = cmd == null ? null : cmd*30;
+    return {...p,cmd,cmm,origemCmd:Number.isFinite(p.cmdReferencia)?'referencia':'historico',cobertura:cmd>0 ? p.saldo/cmd : null};
   });
   return {
     dias, primeiro, ultimo, entradas:entradas.size, saidas:saidas.size, linhas,

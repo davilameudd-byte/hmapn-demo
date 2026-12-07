@@ -16,19 +16,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Backend com dados fictícios
-        run: python -m unittest discover -s tests -v
+      - name: Regras de gravação e indicadores
+        run: node --test tests/*.test.mjs
       - name: Sintaxe JavaScript
         run: |
-          node --check app.js
-          node --check api.js
-          node --check saidas-setor.js
-          node --check demo-data.js
-          node --check unificado.js
-          node --check graficos.js
-          node --check conexao-drive.js
-          node --check logistica.js
+          for f in painel.js unificado.js logistica.js graficos.js acesso-web.js etiquetas.js; do node --check "$f"; done
       - name: Conferir arquivos públicos
         run: |
-          python google-apps-script/gerar_indicadores.py --check
+          python ferramentas/gerar_painel.py --check
           python tests/check_publication.py

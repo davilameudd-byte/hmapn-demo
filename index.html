@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>HMAPN | Controle logístico</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./unificado.css?v=3">
+  <link rel="stylesheet" href="./unificado.css?v=7">
 </head>
 <body>
   <a class="skip" href="#main">Ir para o conteúdo</a>
@@ -15,17 +15,17 @@
     <aside class="lateral">
       <div class="marca"><span aria-hidden="true">+</span><div><strong>HMAPN</strong><small>Logística hospitalar</small></div></div>
       <nav id="menu" aria-label="Módulos">
-        <button data-pagina="gestao" aria-current="page">Visão de gestão</button>
-        <button data-pagina="saidas">Consumo por setor</button>
-        <button data-pagina="estoque">Controle de materiais</button>
-        <button data-pagina="etiquetas">Gerador de etiquetas</button>
-        <button data-pagina="movimentar">Entradas e saídas</button>
+        <button data-pagina="gestao" aria-controls="visao-gestao" aria-current="page">Visão de gestão</button>
+        <button data-pagina="saidas" aria-controls="visao-saidas">Consumo por setor</button>
+        <button data-pagina="estoque" aria-controls="visao-estoque">Controle de materiais</button>
+        <button data-pagina="etiquetas" aria-controls="visao-etiquetas">Gerador de etiquetas</button>
+        <button data-pagina="movimentar" aria-controls="visao-movimentar">Entradas e saídas</button>
       </nav>
       <div class="conexao-lateral"><strong id="modo">Sem conexão</strong><small id="fonte">Google Planilhas</small></div>
     </aside>
     <main id="main">
       <header class="topo">
-        <div><p id="trilha">Almoxarifado</p><h1 id="titulo">Controle logístico</h1></div>
+        <div class="topo-titulo"><p id="trilha">Almoxarifado</p><h1 id="titulo">Controle logístico</h1></div>
         <div class="acoes">
           <button id="abrir-conexao" class="secundario" type="button">Conectar ao Google</button>
           <button id="sair-web" class="secundario" type="button" hidden>Sair</button>
@@ -38,33 +38,55 @@
         <div class="acoes"><button type="button" class="primario" id="conectar-inicio">Conectar ao Google</button><button type="button" class="secundario" id="abrir-exemplo">Experimentar com dados fictícios</button></div>
       </section>
       <div id="app" hidden>
-        <form id="filtros" class="painel filtros">
-          <label>Setor<select id="setor-filtro"></select></label>
-          <label>Data inicial<input id="de" type="date" required></label>
-          <label>Data final<input id="ate" type="date" required></label>
-          <button type="submit" class="primario">Aplicar filtros</button>
-          <div class="atalhos"><button type="button" data-dias="1">Hoje</button><button type="button" data-dias="7">7 dias</button><button type="button" data-dias="30">30 dias</button></div>
-        </form>
         <section id="visao-gestao" data-visao>
-          <div class="indicadores">
-            <button type="button" data-estoque="total-entradas" aria-haspopup="dialog" class="painel"><span>Valor em estoque</span><strong id="total-entradas">—</strong><small>Saldo × custo médio</small></button>
-            <button type="button" data-estoque="total-saidas" aria-haspopup="dialog" class="painel"><span>Materiais críticos</span><strong id="total-saidas">—</strong><small>Com saldo para até 7 dias</small></button>
-            <button type="button" data-estoque="total-linhas" aria-haspopup="dialog" class="painel"><span>Materiais com sobra</span><strong id="total-linhas">—</strong><small>Cobertura acima de 90 dias</small></button>
-            <button type="button" data-estoque="total-setores" aria-haspopup="dialog" class="painel"><span>Sem consumo de referência</span><strong id="total-setores">—</strong><small>Com saldo e CMD zero ou ausente</small></button>
-            <button type="button" data-estoque="total-zerados" aria-haspopup="dialog" class="painel alerta"><span>Materiais sem saldo</span><strong id="total-zerados">—</strong><small>Estoque geral</small></button>
-          </div>
+          <section aria-labelledby="titulo-estoque-geral" class="gestao-estoque">
+            <header class="gestao-cabecalho">
+              <h2 id="titulo-estoque-geral">Estoque geral</h2>
+              <p>Saldo atual do almoxarifado.</p>
+            </header>
+            <div class="indicadores indicadores-prioritarios">
+              <button type="button" data-estoque="total-zerados" aria-haspopup="dialog" class="painel"><span>Materiais sem saldo</span><strong id="total-zerados">—</strong><small>Estoque zerado</small><span class="indicador-atalho" aria-hidden="true">›</span></button>
+              <button type="button" data-estoque="total-saidas" aria-haspopup="dialog" class="painel"><span>Materiais críticos</span><strong id="total-saidas">—</strong><small>Até 7 dias de cobertura</small><span class="indicador-atalho" aria-hidden="true">›</span></button>
+            </div>
+            <div class="indicadores indicadores-resumo">
+              <button type="button" data-estoque="total-entradas" aria-haspopup="dialog" class="painel"><span>Valor em estoque</span><strong id="total-entradas">—</strong><small>Saldo × custo médio</small></button>
+              <button type="button" data-estoque="total-linhas" aria-haspopup="dialog" class="painel"><span>Materiais com sobra</span><strong id="total-linhas">—</strong><small>Cobertura acima de 90 dias</small></button>
+              <button type="button" data-estoque="total-setores" aria-haspopup="dialog" class="painel"><span>Sem consumo de referência</span><strong id="total-setores">—</strong><small>Com saldo e CMD zero ou ausente</small></button>
+            </div>
+          </section>
+          <section class="painel gestao-consumo" aria-labelledby="titulo-gestao-consumo">
+            <h2 id="titulo-gestao-consumo">Consumo e custo</h2>
+            <div class="gestao-analise">
+              <div class="gestao-recorte">
+                <form id="filtros" class="filtros" aria-label="Filtros de consumo e custo">
+                  <label>Setor<select id="setor-filtro"></select></label>
+                  <label>Data inicial<input id="de" type="date" required></label>
+                  <label>Data final<input id="ate" type="date" required></label>
+                  <button type="submit" class="primario">Aplicar período</button>
+                  <div class="atalhos" aria-label="Atalhos de período"><button type="button" data-dias="1">Hoje</button><button type="button" data-dias="7">7 dias</button><button type="button" data-dias="30" aria-pressed="true">30 dias</button></div>
+                  <p id="erro-filtros" class="filtros-erro" role="status" hidden></p>
+                </form>
+                <p id="recorte-gestao" class="recorte-consumo"></p>
+              </div>
+              <div class="gestao-grafico">
+                <h3>Custo de saída por setor</h3>
+                <p>Quantidade distribuída × custo médio de referência.</p>
+                <div id="serie"></div>
+              </div>
+            </div>
+          </section>
           <div class="dupla">
-            <section class="painel"><h2>Custo de saída por setor</h2><p>Quantidade distribuída × custo médio de referência.</p><div id="serie"></div></section>
+            <section class="painel"><h2>Cobertura do estoque geral</h2><p>Dias de saldo pelo CMD geral. Quando calculado pelo histórico, o CMD considera até 30 dias de saídas.</p><div id="faixas"></div></section>
             <section class="painel"><h2>Valor em estoque por categoria</h2><p>Categorias com maior valor armazenado.</p><div id="setores" class="rolagem"></div></section>
           </div>
-          <section class="painel"><h2>Cobertura do estoque</h2><p>Materiais por faixa de dias estimados.</p><div id="faixas"></div></section>
-
         </section>
         <section id="visao-saidas" data-visao hidden>
-          <div class="painel"><h2>Consumo por setor</h2><p id="janela-analise"></p><p>Setores classificados pelo número de saídas no período. Os volumes ficam separados por unidade.</p>
+          <div class="painel"><h2>Consumo por setor</h2><p id="recorte-saidas" class="recorte-consumo"></p><p>Setores classificados pelo número de saídas no período. Os volumes ficam separados por unidade.</p>
             <label>Buscar setor<input id="busca-consumo" type="search"></label>
-            <h3 id="lider-setor"></h3><div id="ranking-consumo"></div>
-            <div id="consumo" class="rolagem"></div>
+            <div id="resultado-consumo">
+              <h3 id="lider-setor"></h3><div id="ranking-consumo"></div>
+              <div id="consumo" class="rolagem"></div>
+            </div>
           </div>
         </section>
         <section id="visao-estoque" data-visao hidden>
@@ -109,30 +131,30 @@
                 <button type="submit" class="secundario">Adicionar ao pedido</button>
               </form>
             </section>
-            <section class="painel"><h2>Itens do pedido</h2><div id="carrinho"></div><div class="acoes"><button id="confirmar" class="primario" type="button" disabled>Confirmar saída</button></div></section>
+            <section class="painel"><h2>Itens do pedido</h2><div id="carrinho"></div>
+              <label id="campo-operador" hidden>Quem está lançando<select id="operador"></select></label>
+              <div class="acoes"><button id="confirmar" class="primario" type="button" disabled>Confirmar saída</button><button id="descartar-pendente" class="secundario" type="button" hidden>Descartar pedido</button></div>
+            </section>
           </div>
+          <section id="lancamentos" class="painel" hidden><h2>Últimos lançamentos</h2><p>Os 15 pedidos mais recentes e quem os registrou.</p><div id="lista-lancamentos" class="rolagem"></div></section>
         </section>
       </div>
     </main>
   </div>
   <dialog id="detalhe-estoque" aria-labelledby="titulo-detalhe-estoque">
     <header class="cabecalho-detalhe">
-      <h2 id="titulo-detalhe-estoque"></h2>
+      <h2 id="titulo-detalhe-estoque" tabindex="-1" autofocus></h2>
       <form method="dialog"><button class="secundario">Fechar</button></form>
     </header>
-    <label>Buscar material<input id="busca-detalhe-estoque" type="search" placeholder="Código, descrição ou categoria" autofocus></label>
-    <p id="contagem-detalhe-estoque" aria-live="polite"></p>
+    <label>Buscar material<input id="busca-detalhe-estoque" type="search" placeholder="Código, descrição ou categoria"></label>
+    <div class="ferramentas-detalhe-estoque">
+      <p id="contagem-detalhe-estoque" aria-live="polite"></p>
+      <label><input id="colunas-detalhe-estoque" type="checkbox"> Mostrar mais colunas</label>
+    </div>
     <div id="lista-detalhe-estoque" class="rolagem" tabindex="0" role="region" aria-label="Lista de materiais"></div>
   </dialog>
-  <dialog id="conexao">
-    <form id="conectar-form">
-      <h2>Conectar à Planilha Adão</h2>
-      <p>Informe o endereço de implantação do HMAPN. O painel com a Planilha Adão abre nesta aba com sua conta Google.</p>
-      <label>Endereço do aplicativo<input id="url-drive" type="url" required placeholder="https://script.google.com/macros/s/…/exec"></label>
-      <div class="acoes"><button class="primario" type="submit">Conectar ao Google</button><button class="secundario" id="fechar-conexao" type="button">Cancelar</button></div>
-    </form>
-  </dialog>
   <script src="./etiquetas.js?v=1"></script>
-  <script type="module" src="./unificado.js?v=6"></script>
+  <script src="./assets/gsap/gsap.min.js?v=3.14.2"></script>
+  <script src="./painel.js?v=6"></script>
 </body>
 </html>

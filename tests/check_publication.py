@@ -30,8 +30,8 @@ class Page(HTMLParser):
 
 def main():
     errors = []
-    required = ('index.html', 'app.css', 'app.js', 'api.js', 'demo-data.js',
-                'assets/fundo-hospitalar.png', 'local/servidor.py', 'local/leitor_salux.py')
+    required = ('index.html', 'painel.js', 'unificado.css', 'etiquetas.js', 'assets/gsap/gsap.min.js',
+                'assets/fundo-hospitalar.png', 'supabase/functions/adao/index.ts')
     for name in required:
         if not (ROOT / name).is_file():
             errors.append(f'Recurso obrigatório ausente: {name}')
@@ -76,7 +76,7 @@ def main():
             errors.append(f'Configuração privada no pacote público: {name}')
         if path.suffix.lower() in {'.csv', '.xls', '.xlsx'} and not name.startswith(('examples/', 'tests/fixtures/')):
             errors.append(f'Planilha fora das pastas de exemplos fictícios: {name}')
-        if not path.is_file() or path.suffix.lower() not in {'.py', '.js', '.gs', '.json', '.html', '.css', '.md', '.txt', '.yml', '.yaml', '.bat', '.ps1'}:
+        if not path.is_file() or path.suffix.lower() not in {'.py', '.js', '.mjs', '.ts', '.sql', '.gs', '.json', '.html', '.css', '.md', '.txt', '.yml', '.yaml', '.bat', '.ps1'}:
             continue
         content = path.read_text('utf-8-sig')
         if any(pattern.search(content) for pattern in secret_patterns):

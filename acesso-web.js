@@ -1,4 +1,4 @@
-const painelPublicado = 'https://davilameudd-byte.github.io/hmapn-demo/';
+export const painelPublicado = 'https://davilameudd-byte.github.io/hmapn-demo/';
 const servicoAdão = 'https://wcisztxwyfnwgyhyzdul.supabase.co';
 const chavePublicavelAdão = 'sb_publishable_nFBPOcLw3sjnc7mOcaEsaQ_to-kHTPW';
 let clienteAdão;
